@@ -5,12 +5,18 @@ import { ApiError } from '@/api'
 import {
   asignarViaje,
   cambiarEstadoViaje,
+  cambiarDestinoViaje,
+  crearRuta,
   crearViaje,
+  actualizarViaje,
+  actualizarOdometros,
+  actualizarOdometrosAsignacion,
   listarChoferes,
   listarClientes,
   listarEstadosViaje,
   listarRutas,
   listarVehiculos,
+  listarUbicaciones,
   listarViajes,
   obtenerViaje,
   reasignarViaje,
@@ -21,11 +27,14 @@ import {
   type Ruta,
   type Vehiculo,
   type Viaje,
+  type Ubicacion,
 } from '@/api'
+import { useAuth } from '@/stores/auth'
 import { alternarOrden, indicadorOrden, ordenarPor, type Orden } from '@/utils/ordenamiento'
 
 const route = useRoute()
 const router = useRouter()
+const { puedeOperar } = useAuth()
 const modo = computed(() => String(route.name))
 const esDetalle = computed(() => modo.value === 'viaje-detalle')
 const titulo = computed(() => {
@@ -36,7 +45,8 @@ const titulo = computed(() => {
   return 'Viajes'
 })
 const descripcion = computed(() => {
-  if (modo.value === 'viaje-nuevo') return 'Registra un viaje con su cliente solicitante y ruta.'
+  if (modo.value === 'viaje-nuevo')
+    return 'Registra un viaje y crea la ruta si la combinación no existe.'
   if (modo.value === 'viaje-asignacion') return 'Asigna o reasigna chofer y vehículo juntos.'
   if (modo.value === 'viaje-estado') return 'Avanza el viaje por el ciclo operativo.'
   if (esDetalle.value) return 'Consulta la información operativa y el histórico de asignaciones.'
@@ -59,12 +69,26 @@ const formulario = ref<DatosViaje>({
   descripcion_carga: '',
   peso_kg: null,
   volumen_m3: null,
+  importe_cliente_mxn: null,
 })
+const editandoDatos = ref(false)
+const formularioEdicion = ref<DatosViaje>({ ...formulario.value })
+const editandoAsignacion = ref(false)
+const editandoOdometros = ref(false)
+const odometroDetalleInicio = ref<number | null>(null)
+const odometroDetalleFin = ref<number | null>(null)
+const lecturasHistorial = ref<
+  Record<number, { inicio: number | null; fin: number | null; editando: boolean }>
+>({})
 const idOrigen = ref(0)
 const idDestino = ref(0)
 const idChofer = ref(0)
 const idVehiculo = ref(0)
 const fechaAsignacion = ref(new Date().toISOString().slice(0, 10))
+const odometroInicio = ref<number | null>(null)
+const odometroFin = ref<number | null>(null)
+const ubicaciones = ref<Ubicacion[]>([])
+const idDestinoNuevo = ref(0)
 const idEstado = ref(0)
 const motivoCancelacion = ref('')
 const cargando = ref(false)
@@ -95,7 +119,7 @@ const viajesOrdenados = computed(() =>
       id: registro.id,
       cliente: registro.cliente?.nombre,
       origen: registro.ruta?.origen?.nombre,
-      destino: registro.ruta?.destino?.nombre,
+      destino: registro.destino_vigente?.ruta?.destino?.nombre ?? registro.ruta?.destino?.nombre,
       estado: registro.estado?.nombre,
       fecha_solicitud: registro.fecha_solicitud,
     }
@@ -115,12 +139,19 @@ const asignacionesOrdenadas = computed(() =>
 )
 const viajeActual = computed(() => viaje.value ?? viajeSeleccionado.value)
 const esReasignacion = computed(() => Boolean(viajeActual.value?.asignacion_vigente))
+const asignacionActual = computed(() => viajeActual.value?.asignacion_vigente ?? null)
 const esAccionDeViaje = computed(() => Boolean(route.query.viaje))
 const choferesDisponibles = computed(() =>
-  choferes.value.filter((chofer) => chofer.estatus === 'Disponible'),
+  agregarRecursoActual(
+    choferes.value.filter((chofer) => chofer.estatus === 'Disponible'),
+    asignacionActual.value?.chofer,
+  ),
 )
 const vehiculosDisponibles = computed(() =>
-  vehiculos.value.filter((vehiculo) => vehiculo.estatus === 'Disponible'),
+  agregarRecursoActual(
+    vehiculos.value.filter((vehiculo) => vehiculo.estatus === 'Disponible'),
+    asignacionActual.value?.vehiculo,
+  ),
 )
 const estadosPermitidos = computed(() => {
   const transiciones: Record<string, string[]> = {
@@ -135,37 +166,54 @@ const estadosPermitidos = computed(() => {
 const estadoSeleccionado = computed(
   () => estados.value.find((estado) => estado.id === idEstado.value)?.nombre,
 )
-const puedeAsignar = computed(
-  () => !['Entregado', 'Cancelado'].includes(viajeActual.value?.estado?.nombre ?? ''),
+const puedeCapturarOdometroFinalEstado = computed(
+  () =>
+    estadoSeleccionado.value === 'Entregado' ||
+    (estadoSeleccionado.value === 'Cancelado' &&
+      viajeActual.value?.estado?.nombre !== 'Solicitado'),
 )
-const origenesDisponibles = computed(() => {
-  const vistos = new Set<number>()
-  return rutas.value
-    .filter((ruta) => {
-      if (!ruta.origen || vistos.has(ruta.id_origen)) return false
-      vistos.add(ruta.id_origen)
-      return true
-    })
-    .map((ruta) => ruta.origen!)
-})
-const destinosDisponibles = computed(() => {
-  const vistos = new Set<number>()
-  return rutas.value
-    .filter((ruta) => ruta.id_origen === idOrigen.value && ruta.destino)
-    .filter((ruta) => {
-      if (vistos.has(ruta.id_destino)) return false
-      vistos.add(ruta.id_destino)
-      return true
-    })
-    .map((ruta) => ruta.destino!)
-})
+const puedeAsignar = computed(
+  () =>
+    puedeOperar.value &&
+    !['Entregado', 'Cancelado'].includes(viajeActual.value?.estado?.nombre ?? ''),
+)
+const destinoActual = computed(
+  () => viajeActual.value?.destino_vigente?.ruta?.destino ?? viajeActual.value?.ruta?.destino,
+)
+const rutaDestinoSeleccionada = computed(() =>
+  rutas.value.find(
+    (ruta) =>
+      ruta.id_origen === viajeActual.value?.ruta?.id_origen &&
+      ruta.id_destino === idDestinoNuevo.value,
+  ),
+)
+const destinosCambio = computed(() =>
+  ubicaciones.value.filter(
+    (ubicacion) =>
+      ubicacion.id !== viajeActual.value?.ruta?.id_origen &&
+      ubicacion.id !==
+        (viajeActual.value?.destino_vigente?.ruta?.id_destino ??
+          viajeActual.value?.ruta?.id_destino),
+  ),
+)
+const origenesDisponibles = computed(() =>
+  ubicaciones.value.filter((ubicacion) => ubicacion.activo),
+)
+const destinosDisponibles = computed(() =>
+  ubicaciones.value.filter((ubicacion) => ubicacion.activo && ubicacion.id !== idOrigen.value),
+)
 const rutaSeleccionada = computed(() =>
   rutas.value.find(
     (ruta) => ruta.id_origen === idOrigen.value && ruta.id_destino === idDestino.value,
   ),
 )
-const nombreRutaSeleccionada = computed(
-  () => rutaSeleccionada.value?.nombre ?? 'Selecciona origen y destino',
+const nombreRutaSeleccionada = computed(() =>
+  idOrigen.value && idDestino.value
+    ? `${nombreUbicacion(idOrigen.value)} → ${nombreUbicacion(idDestino.value)}`
+    : 'Selecciona origen y destino',
+)
+const puedeGuardarViaje = computed(() =>
+  Boolean(formulario.value.id_ruta || (idOrigen.value && idDestino.value)),
 )
 
 async function cargar(): Promise<void> {
@@ -175,7 +223,11 @@ async function cargar(): Promise<void> {
     if (modo.value === 'viajes') {
       viajes.value = await listarViajes()
     } else if (modo.value === 'viaje-nuevo') {
-      ;[clientes.value, rutas.value] = await Promise.all([listarClientes(), listarRutas()])
+      ;[clientes.value, rutas.value, ubicaciones.value] = await Promise.all([
+        listarClientes(),
+        listarRutas(),
+        listarUbicaciones(),
+      ])
       idOrigen.value = 0
       idDestino.value = 0
       formulario.value.id_ruta = 0
@@ -191,8 +243,7 @@ async function cargar(): Promise<void> {
       ])
       if (esAccionDeViaje.value) {
         viajeId.value = Number(route.query.viaje)
-        idChofer.value = viaje.value?.asignacion_vigente?.id_chofer ?? 0
-        idVehiculo.value = viaje.value?.asignacion_vigente?.id_vehiculo ?? 0
+        cargarDatosAsignacionActual()
       } else {
         seleccionarViaje(viajeId.value || viajes.value[0]?.id || 0)
       }
@@ -209,14 +260,32 @@ async function cargar(): Promise<void> {
         viajeId.value = Number(route.query.viaje)
         idEstado.value = 0
         motivoCancelacion.value = ''
+        odometroFin.value = null
       } else {
         seleccionarViaje(viajeId.value || viajes.value[0]?.id || 0)
       }
     } else if (esDetalle.value) {
-      ;[viaje.value, estados.value] = await Promise.all([
+      viajeId.value = Number(route.params.id)
+      ;[
+        viaje.value,
+        estados.value,
+        ubicaciones.value,
+        clientes.value,
+        choferes.value,
+        vehiculos.value,
+        rutas.value,
+      ] = await Promise.all([
         obtenerViaje(Number(route.params.id)),
         listarEstadosViaje(),
+        listarUbicaciones(),
+        listarClientes(),
+        listarChoferes(),
+        listarVehiculos(),
+        listarRutas(),
       ])
+      iniciarEdicion(viaje.value)
+      iniciarEdicionAsignacion(viaje.value)
+      iniciarEdicionOdometros(viaje.value)
     }
   } catch (exception) {
     error.value = mensajeError(exception, 'No se pudieron cargar los datos.')
@@ -237,6 +306,10 @@ function cambiarDestino(): void {
   formulario.value.id_ruta = ruta?.id ?? 0
 }
 
+function nombreUbicacion(id: number): string {
+  return ubicaciones.value.find((ubicacion) => ubicacion.id === id)?.nombre ?? `#${id}`
+}
+
 function seleccionarViaje(id: number): void {
   viajeId.value = id
   const seleccionado = viajes.value.find((registro) => registro.id === id)
@@ -244,6 +317,172 @@ function seleccionarViaje(id: number): void {
     viaje.value = seleccionado
     idEstado.value = 0
     motivoCancelacion.value = ''
+    cargarDatosAsignacionActual()
+  }
+}
+
+function cargarDatosAsignacionActual(): void {
+  const asignacion = viajeActual.value?.asignacion_vigente
+  idChofer.value = asignacion?.id_chofer ?? 0
+  idVehiculo.value = asignacion?.id_vehiculo ?? 0
+  fechaAsignacion.value = asignacion?.fecha_asignacion ?? new Date().toISOString().slice(0, 10)
+  odometroInicio.value = asignacion?.odometro_inicio ?? null
+  odometroFin.value = asignacion?.odometro_fin ?? null
+}
+
+function iniciarEdicionAsignacion(datos: Viaje | null): void {
+  const asignacion = datos?.asignacion_vigente
+  idChofer.value = asignacion?.id_chofer ?? 0
+  idVehiculo.value = asignacion?.id_vehiculo ?? 0
+  fechaAsignacion.value = asignacion?.fecha_asignacion ?? new Date().toISOString().slice(0, 10)
+  odometroInicio.value = asignacion?.odometro_inicio ?? null
+  odometroFin.value = asignacion?.odometro_fin ?? null
+  editandoAsignacion.value = false
+}
+
+function cancelarEdicionAsignacion(): void {
+  iniciarEdicionAsignacion(viajeActual.value)
+}
+
+async function guardarAsignacionDesdeDetalle(): Promise<void> {
+  if (!viajeActual.value || !idChofer.value || !idVehiculo.value || !fechaAsignacion.value) return
+
+  guardando.value = true
+  error.value = ''
+  try {
+    const datos = {
+      id_chofer: idChofer.value,
+      id_vehiculo: idVehiculo.value,
+      fecha_asignacion: fechaAsignacion.value,
+      odometro_inicio: viajeActual.value.asignacion_vigente ? null : odometroInicio.value,
+    }
+    if (viajeActual.value.asignacion_vigente) {
+      await reasignarViaje(viajeActual.value.id, datos)
+    } else {
+      await asignarViaje(viajeActual.value.id, datos)
+    }
+    viaje.value = await obtenerViaje(viajeActual.value.id)
+    iniciarEdicionAsignacion(viaje.value)
+    iniciarEdicionOdometros(viaje.value)
+    mensaje.value = 'Asignación actualizada correctamente.'
+  } catch (exception) {
+    error.value = mensajeError(exception, 'No se pudo actualizar la asignación.')
+  } finally {
+    guardando.value = false
+  }
+}
+
+function agregarRecursoActual<T extends { id: number }>(recursos: T[], actual?: T): T[] {
+  if (!actual || recursos.some((recurso) => recurso.id === actual.id)) return recursos
+
+  return [actual, ...recursos]
+}
+
+function iniciarEdicion(datos: Viaje | null): void {
+  if (!datos) return
+  formularioEdicion.value = {
+    id_cliente: datos.id_cliente,
+    id_ruta: datos.id_ruta,
+    fecha_solicitud: datos.fecha_solicitud,
+    fecha_entrega_estimada: datos.fecha_entrega_estimada,
+    descripcion_carga: datos.descripcion_carga ?? '',
+    peso_kg: datos.peso_kg,
+    volumen_m3: datos.volumen_m3,
+    importe_cliente_mxn: datos.importe_cliente_mxn,
+  }
+}
+
+function cancelarEdicion(): void {
+  iniciarEdicion(viajeActual.value)
+  editandoDatos.value = false
+}
+
+function iniciarEdicionOdometros(datos: Viaje | null): void {
+  odometroDetalleInicio.value = datos?.asignacion_vigente?.odometro_inicio ?? null
+  odometroDetalleFin.value = datos?.asignacion_vigente?.odometro_fin ?? null
+  editandoOdometros.value = false
+  lecturasHistorial.value = Object.fromEntries(
+    (datos?.asignaciones ?? [])
+      .filter((asignacion) => asignacion.id !== datos?.asignacion_vigente?.id)
+      .map((asignacion) => [
+        asignacion.id,
+        {
+          inicio: asignacion.odometro_inicio,
+          fin: asignacion.odometro_fin,
+          editando: false,
+        },
+      ]),
+  )
+}
+
+function cancelarEdicionOdometros(): void {
+  iniciarEdicionOdometros(viajeActual.value)
+}
+
+async function guardarOdometros(): Promise<void> {
+  if (!viajeActual.value?.asignacion_vigente) return
+  guardando.value = true
+  error.value = ''
+  try {
+    const datos: {
+      odometro_inicio: number | null
+      odometro_fin?: number | null
+    } = { odometro_inicio: odometroDetalleInicio.value }
+    const asignacion = await actualizarOdometros(viajeActual.value.id, datos)
+    viaje.value = {
+      ...viajeActual.value,
+      asignacion_vigente: asignacion,
+      asignaciones: viajeActual.value.asignaciones?.map((registro) =>
+        registro.id === asignacion.id ? asignacion : registro,
+      ),
+    }
+    editandoOdometros.value = false
+    mensaje.value = 'Lecturas de odómetro actualizadas correctamente.'
+  } catch (exception) {
+    error.value = mensajeError(exception, 'No se pudieron actualizar las lecturas de odómetro.')
+  } finally {
+    guardando.value = false
+  }
+}
+
+async function guardarLecturasHistorial(asignacionId: number): Promise<void> {
+  const lectura = lecturasHistorial.value[asignacionId]
+  if (!viajeActual.value || !lectura) return
+
+  guardando.value = true
+  error.value = ''
+  try {
+    const asignacion = await actualizarOdometrosAsignacion(viajeActual.value.id, asignacionId, {
+      odometro_inicio: lectura.inicio,
+      odometro_fin: lectura.fin,
+    })
+    viaje.value = {
+      ...viajeActual.value,
+      asignaciones: viajeActual.value.asignaciones?.map((registro) =>
+        registro.id === asignacion.id ? asignacion : registro,
+      ),
+    }
+    lectura.editando = false
+    mensaje.value = 'Lecturas de odómetro actualizadas correctamente.'
+  } catch (exception) {
+    error.value = mensajeError(exception, 'No se pudieron actualizar las lecturas de odómetro.')
+  } finally {
+    guardando.value = false
+  }
+}
+
+async function guardarEdicion(): Promise<void> {
+  if (!viajeActual.value) return
+  guardando.value = true
+  error.value = ''
+  try {
+    viaje.value = await actualizarViaje(viajeActual.value.id, formularioEdicion.value)
+    editandoDatos.value = false
+    mensaje.value = 'Datos generales actualizados correctamente.'
+  } catch (exception) {
+    error.value = mensajeError(exception, 'No se pudieron actualizar los datos generales.')
+  } finally {
+    guardando.value = false
   }
 }
 
@@ -251,6 +490,16 @@ async function guardarViaje(): Promise<void> {
   guardando.value = true
   error.value = ''
   try {
+    if (!formulario.value.id_ruta) {
+      const rutaNueva = await crearRuta({
+        id_origen: idOrigen.value,
+        id_destino: idDestino.value,
+        activo: true,
+      })
+      formulario.value.id_ruta = rutaNueva.id
+      rutas.value.push(rutaNueva)
+    }
+
     const creado = await crearViaje(formulario.value)
     await router.push({ name: 'viaje-detalle', params: { id: creado.id } })
   } catch (exception) {
@@ -269,6 +518,8 @@ async function guardarAsignacion(): Promise<void> {
       id_chofer: idChofer.value,
       id_vehiculo: idVehiculo.value,
       fecha_asignacion: fechaAsignacion.value,
+      odometro_inicio: odometroInicio.value,
+      odometro_fin: esReasignacion.value ? odometroFin.value : null,
     }
     if (esReasignacion.value) {
       await reasignarViaje(viajeId.value, datos)
@@ -292,13 +543,43 @@ async function guardarEstado(): Promise<void> {
       viajeId.value,
       idEstado.value,
       motivoCancelacion.value.trim() || undefined,
+      odometroFin.value,
     )
+    idEstado.value = 0
+    motivoCancelacion.value = ''
+    odometroFin.value = null
     mensaje.value = 'Estado actualizado correctamente.'
     viajes.value = viajes.value.map((registro) =>
       registro.id === viaje.value?.id ? viaje.value : registro,
     )
   } catch (exception) {
     error.value = mensajeError(exception, 'No se pudo cambiar el estado.')
+  } finally {
+    guardando.value = false
+  }
+}
+
+async function guardarDestino(): Promise<void> {
+  if (!viajeId.value || !idDestinoNuevo.value) return
+  let ruta = rutaDestinoSeleccionada.value
+
+  guardando.value = true
+  error.value = ''
+  try {
+    if (!ruta) {
+      ruta = await crearRuta({
+        id_origen: viajeActual.value?.ruta?.id_origen ?? 0,
+        id_destino: idDestinoNuevo.value,
+        activo: true,
+      })
+      rutas.value.push(ruta)
+    }
+    await cambiarDestinoViaje(viajeId.value, idDestinoNuevo.value, ruta.id)
+    viaje.value = await obtenerViaje(viajeId.value)
+    idDestinoNuevo.value = 0
+    mensaje.value = 'Destino actualizado correctamente.'
+  } catch (exception) {
+    error.value = mensajeError(exception, 'No se pudo cambiar el destino.')
   } finally {
     guardando.value = false
   }
@@ -366,7 +647,11 @@ watch(
         <h1>{{ titulo }}</h1>
         <p class="texto-suave">{{ descripcion }}</p>
       </div>
-      <RouterLink v-if="modo === 'viajes'" class="btn primario" :to="{ name: 'viaje-nuevo' }">
+      <RouterLink
+        v-if="modo === 'viajes' && puedeOperar"
+        class="btn primario"
+        :to="{ name: 'viaje-nuevo' }"
+      >
         Nuevo viaje
       </RouterLink>
       <button
@@ -415,7 +700,9 @@ watch(
           <span class="dato-mono">#{{ registro.id }}</span>
           <span>{{ registro.cliente?.nombre ?? `#${registro.id_cliente}` }}</span>
           <span>{{ registro.ruta?.origen?.nombre ?? '—' }}</span>
-          <span>{{ registro.ruta?.destino?.nombre ?? '—' }}</span>
+          <span>{{
+            registro.destino_vigente?.ruta?.destino?.nombre ?? registro.ruta?.destino?.nombre ?? '—'
+          }}</span>
           <span :class="['pill', claseEstado(registro.estado?.nombre)]">{{
             registro.estado?.nombre ?? '—'
           }}</span>
@@ -503,6 +790,17 @@ watch(
           />
         </div>
         <div class="campo">
+          <label for="importe-cliente">Importe cliente (MXN)</label>
+          <input
+            id="importe-cliente"
+            v-model.number="formulario.importe_cliente_mxn"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="Opcional"
+          />
+        </div>
+        <div class="campo">
           <label for="volumen-carga">Volumen (m³)</label>
           <input
             id="volumen-carga"
@@ -513,7 +811,9 @@ watch(
           />
         </div>
         <div class="vista-acciones acciones-form campo-ancho">
-          <button class="btn primario" type="submit" :disabled="guardando">Guardar viaje</button>
+          <button class="btn primario" type="submit" :disabled="guardando || !puedeGuardarViaje">
+            Guardar viaje
+          </button>
           <button class="btn" type="button" @click="regresar">Cancelar</button>
         </div>
       </form>
@@ -550,8 +850,30 @@ watch(
           />
         </div>
         <template v-if="modo === 'viaje-asignacion'">
+          <div v-if="esReasignacion && asignacionActual" class="asignacion-actual campo-ancho">
+            <strong>Asignación actual</strong>
+            <div class="asignacion-actual-datos">
+              <span>
+                <b>Chofer:</b>
+                {{ asignacionActual.chofer?.nombre ?? `#${asignacionActual.id_chofer}` }}
+              </span>
+              <span>
+                <b>Vehículo:</b>
+                {{ asignacionActual.vehiculo?.placa ?? `#${asignacionActual.id_vehiculo}` }}
+              </span>
+              <span><b>Desde:</b> {{ asignacionActual.fecha_asignacion }}</span>
+              <span>
+                <b>Odómetro inicial actual:</b>
+                {{ asignacionActual.odometro_inicio ?? '—' }} km
+              </span>
+            </div>
+            <small class="texto-suave">
+              Puedes conservar o cambiar el chofer, vehículo y lecturas. El odómetro final
+              corresponde al cierre de esta asignación.
+            </small>
+          </div>
           <div class="campo">
-            <label for="asignacion-chofer">Chofer *</label>
+            <label for="asignacion-chofer"> Chofer * </label>
             <select id="asignacion-chofer" v-model.number="idChofer" required>
               <option :value="0" disabled>Selecciona un chofer</option>
               <option v-for="chofer in choferesDisponibles" :key="chofer.id" :value="chofer.id">
@@ -563,7 +885,7 @@ watch(
             </small>
           </div>
           <div class="campo">
-            <label for="asignacion-vehiculo">Vehículo *</label>
+            <label for="asignacion-vehiculo"> Vehículo * </label>
             <select id="asignacion-vehiculo" v-model.number="idVehiculo" required>
               <option :value="0" disabled>Selecciona un vehículo</option>
               <option
@@ -582,8 +904,37 @@ watch(
             <label for="fecha-asignacion">Fecha de asignación *</label>
             <input id="fecha-asignacion" v-model="fechaAsignacion" type="date" required />
           </div>
+          <div class="campo">
+            <label for="odometro-inicio">Odómetro inicial (km)</label>
+            <input
+              id="odometro-inicio"
+              v-model.number="odometroInicio"
+              type="number"
+              min="0"
+              step="0.01"
+            />
+          </div>
+          <div v-if="esReasignacion" class="campo">
+            <label for="odometro-fin-reasignacion">Odómetro final del tramo (km)</label>
+            <input
+              id="odometro-fin-reasignacion"
+              v-model.number="odometroFin"
+              type="number"
+              min="0"
+              step="0.01"
+            />
+          </div>
         </template>
         <div v-else class="campo">
+          <div class="datos-actuales campo-ancho">
+            <strong>Datos actuales</strong>
+            <span>Estado: {{ viajeActual?.estado?.nombre ?? '—' }}</span>
+            <span v-if="viajeActual?.asignacion_vigente">
+              Odómetro actual:
+              {{ viajeActual.asignacion_vigente.odometro_inicio ?? '—' }} →
+              {{ viajeActual.asignacion_vigente.odometro_fin ?? 'vigente' }} km
+            </span>
+          </div>
           <label for="nuevo-estado">Nuevo estado *</label>
           <select
             id="nuevo-estado"
@@ -613,6 +964,10 @@ watch(
             @input="limpiarValidacionMotivo"
           ></textarea>
         </div>
+        <div v-if="puedeCapturarOdometroFinalEstado" class="campo">
+          <label for="odometro-fin">Odómetro final del tramo (km)</label>
+          <input id="odometro-fin" v-model.number="odometroFin" type="number" min="0" step="0.01" />
+        </div>
         <div class="vista-acciones acciones-form campo-ancho">
           <button
             class="btn primario"
@@ -631,52 +986,418 @@ watch(
         <span :class="['pill', claseEstado(viajeActual.estado?.nombre)]"
           >Estado: {{ viajeActual.estado?.nombre }}</span
         >
-        <RouterLink
-          v-if="puedeAsignar"
-          class="btn"
-          :to="{ name: 'viaje-asignacion', query: { viaje: viajeActual.id } }"
-        >
-          {{ viajeActual.asignacion_vigente ? 'Reasignar' : 'Asignar' }}
-        </RouterLink>
-        <RouterLink
-          v-if="estadosPermitidos.length"
-          class="btn"
-          :to="{ name: 'viaje-estado', query: { viaje: viajeActual.id } }"
-        >
-          Cambiar estado
-        </RouterLink>
       </div>
-      <div class="detalle-bloques">
-        <div class="detalle-bloque">
-          <h2>Viaje #{{ viajeActual.id }}</h2>
-          <span>Cliente: {{ viajeActual.cliente?.nombre }}</span>
-          <span>Solicitud: {{ viajeActual.fecha_solicitud }}</span>
-          <span>Entrega estimada: {{ viajeActual.fecha_entrega_estimada ?? '—' }}</span>
-          <span>Fecha de entrega: {{ viajeActual.fecha_entrega ?? '—' }}</span>
-          <span v-if="viajeActual.motivo_cancelacion"
-            >Motivo de cancelación: {{ viajeActual.motivo_cancelacion }}</span
-          >
-          <span>Carga: {{ viajeActual.descripcion_carga ?? '—' }}</span>
-          <span
-            >Peso: {{ viajeActual.peso_kg ?? '—' }} kg · Volumen:
-            {{ viajeActual.volumen_m3 ?? '—' }} m³</span
-          >
-        </div>
-        <div class="detalle-bloque">
+      <div class="detalle-secciones">
+        <section class="detalle-seccion">
+          <h2>Datos generales · Viaje #{{ viajeActual.id }}</h2>
+          <div class="detalle-fila">
+            <strong>Cliente</strong>
+            <span v-if="!editandoDatos">{{ viajeActual.cliente?.nombre ?? '—' }}</span>
+            <select
+              v-else
+              id="editar-cliente"
+              v-model.number="formularioEdicion.id_cliente"
+              required
+            >
+              <option :value="0" disabled>Selecciona un cliente</option>
+              <option v-for="cliente in clientes" :key="cliente.id" :value="cliente.id">
+                {{ cliente.nombre }}
+              </option>
+            </select>
+          </div>
+          <div class="detalle-fila">
+            <strong>Fecha de solicitud</strong>
+            <span v-if="!editandoDatos">{{ viajeActual.fecha_solicitud }}</span>
+            <input
+              v-else
+              id="editar-fecha-solicitud"
+              v-model="formularioEdicion.fecha_solicitud"
+              type="date"
+              required
+            />
+          </div>
+          <div class="detalle-fila">
+            <strong>Entrega estimada</strong>
+            <span v-if="!editandoDatos">{{ viajeActual.fecha_entrega_estimada ?? '—' }}</span>
+            <input
+              v-else
+              id="editar-fecha-entrega"
+              v-model="formularioEdicion.fecha_entrega_estimada"
+              type="date"
+            />
+          </div>
+          <div class="detalle-fila">
+            <strong>Fecha de entrega</strong>
+            <span>{{ viajeActual.fecha_entrega ?? '—' }}</span>
+          </div>
+          <div v-if="viajeActual.motivo_cancelacion" class="detalle-fila">
+            <strong>Motivo de cancelación</strong>
+            <span>{{ viajeActual.motivo_cancelacion }}</span>
+          </div>
+          <div class="detalle-fila">
+            <strong>Descripción de la carga</strong>
+            <span v-if="!editandoDatos">{{ viajeActual.descripcion_carga ?? '—' }}</span>
+            <input
+              v-else
+              id="editar-descripcion"
+              v-model="formularioEdicion.descripcion_carga"
+              type="text"
+            />
+          </div>
+          <div class="detalle-fila">
+            <strong>Peso</strong>
+            <span v-if="!editandoDatos">{{ viajeActual.peso_kg ?? '—' }} kg</span>
+            <input
+              v-else
+              id="editar-peso"
+              v-model.number="formularioEdicion.peso_kg"
+              type="number"
+              min="0"
+              step="0.01"
+            />
+          </div>
+          <div class="detalle-fila">
+            <strong>Volumen</strong>
+            <span v-if="!editandoDatos">{{ viajeActual.volumen_m3 ?? '—' }} m³</span>
+            <input
+              v-else
+              id="editar-volumen"
+              v-model.number="formularioEdicion.volumen_m3"
+              type="number"
+              min="0"
+              step="0.01"
+            />
+          </div>
+          <div class="detalle-fila">
+            <strong>Importe del cliente</strong>
+            <span v-if="!editandoDatos">{{ viajeActual.importe_cliente_mxn ?? '—' }} MXN</span>
+            <input
+              v-else
+              id="editar-importe"
+              v-model.number="formularioEdicion.importe_cliente_mxn"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Opcional"
+            />
+          </div>
+          <div v-if="puedeOperar" class="detalle-fila detalle-fila-accion">
+            <strong>Acciones</strong>
+            <span class="acciones-fila">
+              <template v-if="editandoDatos">
+                <button
+                  class="btn btn-pequeno primario"
+                  type="button"
+                  :disabled="guardando"
+                  @click="guardarEdicion"
+                >
+                  Guardar cambios
+                </button>
+                <button class="btn btn-pequeno" type="button" @click="cancelarEdicion">
+                  Cancelar
+                </button>
+              </template>
+              <button v-else class="btn btn-pequeno" type="button" @click="editandoDatos = true">
+                Editar datos generales
+              </button>
+            </span>
+          </div>
+        </section>
+        <section id="detalle-estado" class="detalle-seccion">
+          <h2>Estado</h2>
+          <div class="detalle-fila">
+            <strong>Estado actual</strong>
+            <span :class="['pill', claseEstado(viajeActual.estado?.nombre)]">
+              {{ viajeActual.estado?.nombre ?? '—' }}
+            </span>
+          </div>
+          <div v-if="estadosPermitidos.length" class="detalle-fila detalle-fila-accion">
+            <strong>Nuevo estado</strong>
+            <span class="acciones-fila">
+              <select id="detalle-nuevo-estado" v-model.number="idEstado">
+                <option :value="0" disabled>Selecciona un estado</option>
+                <option v-for="estado in estadosPermitidos" :key="estado.id" :value="estado.id">
+                  {{ estado.nombre }}
+                </option>
+              </select>
+              <button
+                class="btn btn-pequeno"
+                type="button"
+                :disabled="guardando || !idEstado"
+                @click="guardarEstado"
+              >
+                Cambiar estado
+              </button>
+            </span>
+          </div>
+          <div v-if="estadoSeleccionado === 'Cancelado'" class="detalle-fila detalle-fila-accion">
+            <strong>Motivo de cancelación</strong>
+            <span>
+              <textarea
+                id="detalle-motivo-cancelacion"
+                v-model="motivoCancelacion"
+                rows="2"
+                maxlength="1000"
+                placeholder="Describe el motivo de la cancelación"
+              ></textarea>
+            </span>
+          </div>
+          <div v-if="puedeCapturarOdometroFinalEstado" class="detalle-fila detalle-fila-accion">
+            <strong>Odómetro final del tramo</strong>
+            <span>
+              <input
+                id="estado-odometro-fin"
+                v-model.number="odometroFin"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Opcional"
+              />
+            </span>
+          </div>
+        </section>
+        <section class="detalle-seccion">
           <h2>Ruta</h2>
-          <span>Origen: {{ viajeActual.ruta?.origen?.nombre }}</span>
-          <span>Destino: {{ viajeActual.ruta?.destino?.nombre }}</span>
-        </div>
-        <div class="detalle-bloque">
+          <div class="detalle-fila">
+            <strong>Combinación</strong>
+            <span>
+              {{ viajeActual.ruta?.origen?.nombre ?? '—' }} →
+              {{ viajeActual.ruta?.destino?.nombre ?? '—' }}
+            </span>
+          </div>
+          <div class="detalle-fila">
+            <strong>Identificador de ruta</strong>
+            <span>{{ viajeActual.ruta?.id ?? '—' }}</span>
+          </div>
+          <div class="detalle-fila">
+            <strong>Origen</strong>
+            <span>{{ viajeActual.ruta?.origen?.nombre ?? '—' }}</span>
+          </div>
+          <div class="detalle-fila">
+            <strong>Destino vigente</strong>
+            <span>{{ destinoActual?.nombre ?? '—' }}</span>
+          </div>
+          <div
+            v-if="
+              puedeOperar && !['Entregado', 'Cancelado'].includes(viajeActual.estado?.nombre ?? '')
+            "
+            class="detalle-fila detalle-fila-accion"
+          >
+            <strong>Cambiar destino</strong>
+            <span class="acciones-fila">
+              <select v-model.number="idDestinoNuevo">
+                <option :value="0" disabled>Selecciona un destino</option>
+                <option
+                  v-for="ubicacion in destinosCambio"
+                  :key="ubicacion.id"
+                  :value="ubicacion.id"
+                >
+                  {{ ubicacion.nombre }}
+                </option>
+              </select>
+              <button
+                class="btn btn-pequeno"
+                type="button"
+                :disabled="guardando || !idDestinoNuevo"
+                @click="guardarDestino"
+              >
+                Guardar destino
+              </button>
+            </span>
+          </div>
+          <div v-if="viajeActual.destinos?.length" class="detalle-subtabla">
+            <strong>Historial de destinos</strong>
+            <div class="tabla historial-destinos-tabla">
+              <div class="tabla-fila tabla-cabecera">
+                <span>Destino</span>
+                <span>Desde</span>
+                <span>Hasta</span>
+                <span>Estado</span>
+              </div>
+              <div v-for="destino in viajeActual.destinos" :key="destino.id" class="tabla-fila">
+                <span>{{ destino.ruta?.destino?.nombre ?? `Ruta #${destino.id_ruta}` }}</span>
+                <span>{{ destino.fecha_asignacion }}</span>
+                <span>{{ destino.fecha_fin ?? '—' }}</span>
+                <span>{{ destino.fecha_fin ? 'Histórico' : 'Vigente' }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="detalle-seccion">
           <h2>Asignación vigente</h2>
-          <span v-if="viajeActual.asignacion_vigente">
-            Chofer: {{ viajeActual.asignacion_vigente.chofer?.nombre }}
-          </span>
-          <span v-if="viajeActual.asignacion_vigente">
-            Vehículo: {{ viajeActual.asignacion_vigente.vehiculo?.placa }}
-          </span>
-          <span v-else>Sin asignación vigente.</span>
-        </div>
+          <template v-if="viajeActual.asignacion_vigente">
+            <div class="detalle-fila">
+              <strong>Chofer</strong>
+              <span v-if="!editandoAsignacion">
+                {{ viajeActual.asignacion_vigente.chofer?.nombre ?? '—' }}
+              </span>
+              <select v-else v-model.number="idChofer">
+                <option :value="0" disabled>Selecciona un chofer</option>
+                <option v-for="chofer in choferesDisponibles" :key="chofer.id" :value="chofer.id">
+                  {{ chofer.nombre }}
+                </option>
+              </select>
+            </div>
+            <div class="detalle-fila">
+              <strong>Vehículo</strong>
+              <span v-if="!editandoAsignacion">
+                {{ viajeActual.asignacion_vigente.vehiculo?.placa ?? '—' }}
+              </span>
+              <select v-else v-model.number="idVehiculo">
+                <option :value="0" disabled>Selecciona un vehículo</option>
+                <option
+                  v-for="vehiculo in vehiculosDisponibles"
+                  :key="vehiculo.id"
+                  :value="vehiculo.id"
+                >
+                  {{ vehiculo.placa }} · {{ vehiculo.tipo }}
+                </option>
+              </select>
+            </div>
+            <div class="detalle-fila">
+              <strong>Fecha de asignación</strong>
+              <span v-if="!editandoAsignacion">
+                {{ viajeActual.asignacion_vigente.fecha_asignacion }}
+              </span>
+              <input v-else v-model="fechaAsignacion" type="date" />
+            </div>
+            <div v-if="editandoAsignacion" class="detalle-fila detalle-fila-accion">
+              <strong>Acciones</strong>
+              <span class="acciones-fila">
+                <button
+                  class="btn btn-pequeno primario"
+                  type="button"
+                  :disabled="guardando || !idChofer || !idVehiculo"
+                  @click="guardarAsignacionDesdeDetalle"
+                >
+                  Guardar asignación
+                </button>
+                <button class="btn btn-pequeno" type="button" @click="cancelarEdicionAsignacion">
+                  Cancelar
+                </button>
+              </span>
+            </div>
+            <div v-else-if="puedeAsignar" class="detalle-fila detalle-fila-accion">
+              <strong>Asignación</strong>
+              <span>
+                <button class="btn btn-pequeno" type="button" @click="editandoAsignacion = true">
+                  Editar asignación
+                </button>
+              </span>
+            </div>
+            <div class="detalle-fila">
+              <strong>Odómetro inicial</strong>
+              <span v-if="!editandoOdometros">
+                {{ viajeActual.asignacion_vigente.odometro_inicio ?? '—' }} km
+              </span>
+              <input
+                v-else
+                id="detalle-odometro-inicio"
+                v-model.number="odometroDetalleInicio"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Opcional"
+              />
+            </div>
+            <div class="detalle-fila">
+              <strong>Odómetro final</strong>
+              <span v-if="!editandoOdometros">
+                {{ viajeActual.asignacion_vigente.odometro_fin ?? '—' }} km
+              </span>
+              <input
+                v-else
+                id="detalle-odometro-fin"
+                v-model.number="odometroDetalleFin"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Opcional"
+                disabled
+              />
+            </div>
+            <div v-if="puedeOperar" class="detalle-fila detalle-fila-accion">
+              <strong>Lecturas</strong>
+              <span class="acciones-fila">
+                <template v-if="editandoOdometros">
+                  <button
+                    class="btn btn-pequeno primario"
+                    type="button"
+                    :disabled="guardando"
+                    @click="guardarOdometros"
+                  >
+                    Guardar lecturas
+                  </button>
+                  <button class="btn btn-pequeno" type="button" @click="cancelarEdicionOdometros">
+                    Cancelar
+                  </button>
+                </template>
+                <button
+                  v-else
+                  class="btn btn-pequeno"
+                  type="button"
+                  @click="editandoOdometros = true"
+                >
+                  Editar lecturas
+                </button>
+              </span>
+            </div>
+            <small v-if="editandoOdometros" class="texto-suave">
+              La lectura final se registra al entregar o cancelar el viaje.
+            </small>
+          </template>
+          <div v-else class="detalle-fila">
+            <strong>Estado</strong>
+            <span>Sin asignación vigente.</span>
+          </div>
+          <div
+            v-if="!viajeActual.asignacion_vigente && puedeAsignar"
+            class="detalle-fila detalle-fila-accion"
+          >
+            <strong>Asignación</strong>
+            <span>
+              <button class="btn btn-pequeno" type="button" @click="editandoAsignacion = true">
+                Asignar viaje
+              </button>
+            </span>
+          </div>
+          <div
+            v-if="!viajeActual.asignacion_vigente && editandoAsignacion"
+            class="detalle-fila detalle-fila-accion"
+          >
+            <strong>Nueva asignación</strong>
+            <span class="acciones-fila">
+              <select v-model.number="idChofer">
+                <option :value="0" disabled>Selecciona un chofer</option>
+                <option v-for="chofer in choferesDisponibles" :key="chofer.id" :value="chofer.id">
+                  {{ chofer.nombre }}
+                </option>
+              </select>
+              <select v-model.number="idVehiculo">
+                <option :value="0" disabled>Selecciona un vehículo</option>
+                <option
+                  v-for="vehiculo in vehiculosDisponibles"
+                  :key="vehiculo.id"
+                  :value="vehiculo.id"
+                >
+                  {{ vehiculo.placa }} · {{ vehiculo.tipo }}
+                </option>
+              </select>
+              <input v-model="fechaAsignacion" type="date" />
+              <button
+                class="btn btn-pequeno primario"
+                type="button"
+                :disabled="guardando || !idChofer || !idVehiculo"
+                @click="guardarAsignacionDesdeDetalle"
+              >
+                Guardar
+              </button>
+              <button class="btn btn-pequeno" type="button" @click="cancelarEdicionAsignacion">
+                Cancelar
+              </button>
+            </span>
+          </div>
+        </section>
       </div>
       <div
         v-if="viajeActual.asignaciones && viajeActual.asignaciones.length > 1"
@@ -697,12 +1418,63 @@ watch(
             <button class="tabla-orden" type="button" @click="cambiarOrdenHistorial('fin')">
               Fin {{ indicadorOrden(ordenHistorial, 'fin') }}
             </button>
+            <span>Odómetro</span>
+            <span>Acciones</span>
           </div>
           <div v-for="asignacion in asignacionesOrdenadas" :key="asignacion.id" class="tabla-fila">
             <span>{{ asignacion.chofer?.nombre ?? `#${asignacion.id_chofer}` }}</span>
             <span>{{ asignacion.vehiculo?.placa ?? `#${asignacion.id_vehiculo}` }}</span>
             <span>{{ asignacion.fecha_asignacion }}</span>
             <span>{{ asignacion.fecha_fin ?? 'Vigente' }}</span>
+            <span v-if="!lecturasHistorial[asignacion.id]?.editando">
+              {{ asignacion.odometro_inicio ?? '—' }} → {{ asignacion.odometro_fin ?? '—' }} km
+            </span>
+            <span v-else class="acciones-fila">
+              <input
+                v-model.number="lecturasHistorial[asignacion.id]!.inicio"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Inicial"
+              />
+              <input
+                v-model.number="lecturasHistorial[asignacion.id]!.fin"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Final"
+              />
+            </span>
+            <span>
+              <template v-if="asignacion.fecha_fin && lecturasHistorial[asignacion.id]">
+                <template v-if="lecturasHistorial[asignacion.id]!.editando">
+                  <button
+                    class="btn btn-pequeno primario"
+                    type="button"
+                    :disabled="guardando"
+                    @click="guardarLecturasHistorial(asignacion.id)"
+                  >
+                    Guardar
+                  </button>
+                  <button
+                    class="btn btn-pequeno"
+                    type="button"
+                    @click="lecturasHistorial[asignacion.id]!.editando = false"
+                  >
+                    Cancelar
+                  </button>
+                </template>
+                <button
+                  v-else
+                  class="btn btn-pequeno"
+                  type="button"
+                  @click="lecturasHistorial[asignacion.id]!.editando = true"
+                >
+                  Editar
+                </button>
+              </template>
+              <span v-else>—</span>
+            </span>
           </div>
         </div>
       </div>

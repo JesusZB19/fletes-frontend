@@ -13,7 +13,9 @@ import {
   type Viaje,
 } from '@/api'
 import { alternarOrden, indicadorOrden, ordenarPor, type Orden } from '@/utils/ordenamiento'
+import { useAuth } from '@/stores/auth'
 
+const { puedeOperar } = useAuth()
 const clientes = ref<Cliente[]>([])
 const viajes = ref<Viaje[]>([])
 const cargando = ref(false)
@@ -170,7 +172,9 @@ onMounted(cargarClientes)
         <h1>Clientes</h1>
         <p class="texto-suave">Contratantes del servicio de flete.</p>
       </div>
-      <button class="btn primario" type="button" @click="abrirNuevo">Nuevo cliente</button>
+      <button v-if="puedeOperar" class="btn primario" type="button" @click="abrirNuevo">
+        Nuevo cliente
+      </button>
     </header>
 
     <p v-if="mensaje" class="mensaje-exito" role="status">{{ mensaje }}</p>
@@ -218,7 +222,7 @@ onMounted(cargarClientes)
       </div>
 
       <div class="formulario-acciones">
-        <button class="btn primario" type="submit" :disabled="guardando">
+        <button v-if="puedeOperar" class="btn primario" type="submit" :disabled="guardando">
           {{ guardando ? 'Guardando…' : 'Guardar' }}
         </button>
       </div>
@@ -259,10 +263,20 @@ onMounted(cargarClientes)
           <span class="dato-mono">{{ cliente.telefono || '—' }}</span>
           <span>{{ cliente.correo || '—' }}</span>
           <span class="acciones-fila">
-            <button class="btn btn-pequeno" type="button" @click="abrirEdicion(cliente)">
+            <button
+              v-if="puedeOperar"
+              class="btn btn-pequeno"
+              type="button"
+              @click="abrirEdicion(cliente)"
+            >
               Editar
             </button>
-            <button class="btn btn-pequeno peligro" type="button" @click="eliminar(cliente)">
+            <button
+              v-if="puedeOperar"
+              class="btn btn-pequeno peligro"
+              type="button"
+              @click="eliminar(cliente)"
+            >
               Eliminar
             </button>
             <RouterLink

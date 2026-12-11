@@ -32,7 +32,7 @@ export const pantallas: Pantalla[] = [
     nombre: 'viaje-nuevo',
     ruta: 'viajes/nuevo',
     titulo: 'Nuevo viaje',
-    descripcion: 'Alta indicando el cliente solicitante y una ruta existente (CA-4).',
+    descripcion: 'Alta con cliente, origen y destino; crea la ruta si no existe.',
     grupo: 'Operación',
     icono: 'nuevo',
     tipo: 'formulario',
@@ -47,7 +47,8 @@ export const pantallas: Pantalla[] = [
       'Volumen (m³)',
     ],
     notas: [
-      'Origen y destino se resuelven por la ruta; no se capturan en el viaje.',
+      'Origen y destino se seleccionan de forma independiente.',
+      'Si la combinación no tiene ruta, se solicita confirmación para crearla.',
       'Descripción, peso y volumen quedan sujetos al recorte R2.',
     ],
   },
@@ -161,5 +162,14 @@ export const pantallas: Pantalla[] = [
     columnas: ['Estado', 'Descripción'],
     soloLectura: true,
     notas: ['Solicitado, Asignado, En tránsito, Entregado y Cancelado.'],
+  },
+  {
+    nombre: 'usuarios',
+    ruta: 'configuracion/usuarios',
+    titulo: 'Usuarios y roles',
+    descripcion: 'Administra los roles básicos de acceso.',
+    grupo: 'Operación',
+    icono: 'usuarios',
+    tipo: 'lista',
   },
 ]

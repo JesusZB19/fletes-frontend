@@ -59,5 +59,18 @@ async function logout(): Promise<void> {
 }
 
 export function useAuth() {
-  return { usuario, autenticado, cargando, inicializado, login, logout, restaurarSesion }
+  const esAdmin = computed(() => usuario.value?.rol === 'admin')
+  const puedeOperar = computed(() => ['admin', 'despacho'].includes(usuario.value?.rol ?? ''))
+
+  return {
+    usuario,
+    autenticado,
+    cargando,
+    inicializado,
+    esAdmin,
+    puedeOperar,
+    login,
+    logout,
+    restaurarSesion,
+  }
 }

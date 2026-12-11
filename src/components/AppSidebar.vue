@@ -8,10 +8,12 @@ defineProps<{ abierto: boolean }>()
 const emit = defineEmits<{ cerrar: [] }>()
 
 const router = useRouter()
-const { usuario, logout } = useAuth()
+const { usuario, esAdmin, logout } = useAuth()
 
 const grupos = computed(() => {
-  const visibles = pantallas.filter((pantalla) => !pantalla.oculto)
+  const visibles = pantallas.filter(
+    (pantalla) => !pantalla.oculto && (pantalla.nombre !== 'usuarios' || esAdmin.value),
+  )
   return ['Operación', 'Catálogos'].map((nombre) => ({
     nombre,
     items: visibles.filter((pantalla) => pantalla.grupo === nombre),
@@ -60,7 +62,7 @@ async function salir(): Promise<void> {
         <span class="avatar">{{ usuario?.usuario?.charAt(0).toUpperCase() ?? '?' }}</span>
         <span class="perfil-datos">
           <strong>{{ usuario?.usuario }}</strong>
-          <small>Despacho / Administrador</small>
+          <small>{{ usuario?.rol ?? 'despacho' }}</small>
         </span>
       </div>
       <button type="button" class="btn" @click="salir">Cerrar sesión</button>

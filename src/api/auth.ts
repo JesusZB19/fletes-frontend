@@ -4,6 +4,8 @@ import { guardarToken } from './token'
 export interface Usuario {
   id: number
   usuario: string
+  id_rol: number | null
+  rol: string
 }
 
 export interface RespuestaLogin {

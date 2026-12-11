@@ -66,7 +66,6 @@ export interface DatosUbicacion {
 
 export interface Ruta {
   id: number
-  nombre: string
   id_origen: number
   id_destino: number
   origen?: Ubicacion
@@ -82,7 +81,6 @@ export interface OpcionCatalogo {
 }
 
 export interface DatosRuta {
-  nombre: string
   id_origen: number | null
   id_destino: number | null
   activo: boolean

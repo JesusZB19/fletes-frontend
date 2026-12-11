@@ -562,6 +562,46 @@ a.btn {
   padding: 20px;
 }
 
+.aviso-ruta {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--aqua);
+  border-radius: var(--radio);
+  background: var(--aqua-sutil);
+  padding: 12px;
+}
+
+.asignacion-actual {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie-hover);
+  padding: 12px;
+}
+
+.asignacion-actual-datos {
+  display: grid;
+  gap: 8px 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.datos-actuales {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px;
+  border-left: 3px solid var(--aqua);
+  background: var(--superficie-hover);
+}
+
+.formulario-edicion {
+  margin-bottom: 24px;
+  padding: 16px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+}
+
 .vista-acciones {
   display: flex;
   align-items: center;
@@ -702,6 +742,11 @@ a.btn {
   min-width: 760px;
 }
 
+.catalogo-cuatro {
+  grid-template-columns: 1.2fr 1.2fr 0.8fr 1.3fr;
+  min-width: 650px;
+}
+
 .catalogo-seis {
   grid-template-columns: 1.2fr 1.5fr 1fr 1fr 0.9fr 1.3fr;
   min-width: 980px;
@@ -754,24 +799,74 @@ a.btn {
   margin-bottom: 24px;
 }
 
-.detalle-bloques {
+.detalle-secciones {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
+  gap: 24px;
 }
 
-.detalle-bloque {
+.detalle-seccion {
   display: grid;
-  gap: 12px;
-  padding: 16px 0;
+  gap: 0;
   border-top: 1px solid var(--borde);
+  padding-top: 16px;
 }
 
-.detalle-bloque h2 {
+.detalle-seccion h2 {
+  margin-bottom: 4px;
   font-family: var(--mono);
   font-size: 0.7rem;
   font-weight: 500;
   text-transform: uppercase;
+}
+
+.detalle-fila {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.35fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  min-height: 40px;
+  border-bottom: 1px solid var(--borde-sutil);
+}
+
+.detalle-fila strong {
+  color: var(--texto-suave);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.detalle-fila > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.detalle-fila-accion > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.detalle-fila-accion select {
+  flex: 1;
+  min-width: 180px;
+}
+
+.detalle-subtabla {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.detalle-subtabla > strong {
+  color: var(--texto-suave);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.historial-destinos-tabla .tabla-fila {
+  grid-template-columns: minmax(220px, 1.5fr) 1fr 1fr 1fr;
+  min-width: 620px;
 }
 
 .detalle-historial {
@@ -790,8 +885,8 @@ a.btn {
 }
 
 .historial-tabla .tabla-fila {
-  grid-template-columns: 1.5fr 1fr 1fr 1fr;
-  min-width: 560px;
+  grid-template-columns: 1.5fr 1fr 1fr 1fr 1.5fr 1.4fr;
+  min-width: 900px;
 }
 
 .estados-tabla .tabla-fila {
@@ -874,5 +969,12 @@ a.btn {
 
   .etiqueta-version {
     display: none;
+  }
+
+  .detalle-fila {
+    grid-template-columns: 1fr;
+    gap: 4px;
+    align-items: start;
+    padding: 8px 0;
   }
 }

@@ -7,6 +7,7 @@ import ClientesView from '../views/ClientesView.vue'
 import CatalogoView from '../views/CatalogoView.vue'
 import ViajesView from '../views/ViajesView.vue'
 import EstadosViajeView from '../views/EstadosViajeView.vue'
+import UsuariosView from '../views/UsuariosView.vue'
 import { pantallas } from './pantallas'
 import { useAuth } from '../stores/auth'
 
@@ -42,9 +43,11 @@ const router = createRouter({
               ? EstadosViajeView
               : pantalla.nombre === 'clientes'
                 ? ClientesView
-                : ['choferes', 'vehiculos', 'ubicaciones', 'rutas'].includes(pantalla.nombre)
-                  ? CatalogoView
-                  : SkeletonView,
+                : pantalla.nombre === 'usuarios'
+                  ? UsuariosView
+                  : ['choferes', 'vehiculos', 'ubicaciones', 'rutas'].includes(pantalla.nombre)
+                    ? CatalogoView
+                    : SkeletonView,
           meta: { pantalla },
         })),
       ],
@@ -65,6 +68,17 @@ router.beforeEach(async (to) => {
 
   if (to.name !== 'login' && !autenticado.value) {
     return { name: 'login', query: to.fullPath === '/' ? undefined : { redirect: to.fullPath } }
+  }
+
+  const accionesOperativas = ['viaje-nuevo', 'viaje-asignacion', 'viaje-estado', 'usuarios']
+  const { usuario } = useAuth()
+  if (to.name && accionesOperativas.includes(String(to.name))) {
+    if (String(to.name) === 'usuarios' && usuario.value?.rol !== 'admin') {
+      return { name: 'inicio' }
+    }
+    if (String(to.name) !== 'usuarios' && usuario.value?.rol === 'solo consulta') {
+      return { name: 'inicio' }
+    }
   }
 })
 

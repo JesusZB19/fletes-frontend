@@ -37,12 +37,14 @@ import {
 } from '@/api'
 import type { Pantalla } from '@/router/pantallas'
 import { alternarOrden, indicadorOrden, ordenarPor, type Orden } from '@/utils/ordenamiento'
+import { useAuth } from '@/stores/auth'
 
 type TipoCatalogo = 'choferes' | 'vehiculos' | 'ubicaciones' | 'rutas'
 type ValorFormulario = string | number | boolean | null
 type Formulario = Record<string, ValorFormulario>
 
 const route = useRoute()
+const { puedeOperar } = useAuth()
 const pantalla = computed(() => route.meta.pantalla as Pantalla)
 const tipo = computed(() => pantalla.value.nombre as TipoCatalogo)
 
@@ -107,7 +109,6 @@ const ubicacionesOrdenadas = computed(() =>
 const rutasOrdenadas = computed(() =>
   ordenarPor(rutas.value, orden.value, (ruta, clave) => {
     const valores: Record<string, unknown> = {
-      nombre: ruta.nombre,
       origen: nombreUbicacion(ruta.id_origen),
       destino: nombreUbicacion(ruta.id_destino),
       activo: ruta.activo ? 'Sí' : 'No',
@@ -146,7 +147,7 @@ function formularioVacio(): Formulario {
       activo: true,
     }
   }
-  return { nombre: '', id_origen: null, id_destino: null, activo: true }
+  return { id_origen: null, id_destino: null, activo: true }
 }
 
 function recurso(): string {
@@ -255,7 +256,6 @@ function datosDeRegistro(registro: Chofer | Vehiculo | Ubicacion | Ruta): Formul
   }
   const ruta = registro as Ruta
   return {
-    nombre: ruta.nombre,
     id_origen: ruta.id_origen,
     id_destino: ruta.id_destino,
     activo: ruta.activo,
@@ -418,7 +418,7 @@ watch(
         <h1>{{ pantalla.titulo }}</h1>
         <p class="texto-suave">{{ pantalla.descripcion }}</p>
       </div>
-      <button class="btn primario" type="button" @click="abrirNuevo">
+      <button v-if="puedeOperar" class="btn primario" type="button" @click="abrirNuevo">
         Nuevo {{ nombreSingular }}
       </button>
     </header>
@@ -561,10 +561,6 @@ watch(
         </template>
 
         <template v-if="esRuta">
-          <div class="campo campo-ancho">
-            <label for="ruta-nombre">Nombre *</label>
-            <input id="ruta-nombre" v-model="formulario.nombre" required maxlength="255" />
-          </div>
           <div class="campo">
             <label for="ruta-origen">Origen *</label>
             <select id="ruta-origen" v-model="formulario.id_origen" required>
@@ -599,7 +595,7 @@ watch(
       </div>
 
       <div class="formulario-acciones">
-        <button class="btn primario" type="submit" :disabled="guardando">
+        <button v-if="puedeOperar" class="btn primario" type="submit" :disabled="guardando">
           {{ guardando ? 'Guardando…' : 'Guardar' }}
         </button>
       </div>
@@ -655,10 +651,7 @@ watch(
           </button>
           <span>Acciones</span>
         </div>
-        <div v-else class="tabla-fila tabla-cabecera catalogo-cinco">
-          <button class="tabla-orden" type="button" @click="cambiarOrden('nombre')">
-            Nombre {{ indicadorOrden(orden, 'nombre') }}
-          </button>
+        <div v-else class="tabla-fila tabla-cabecera catalogo-cuatro">
           <button class="tabla-orden" type="button" @click="cambiarOrden('origen')">
             Origen {{ indicadorOrden(orden, 'origen') }}
           </button>
@@ -686,7 +679,8 @@ watch(
               >{{ registro.estatus ?? '—' }}</span
             >
             <span class="acciones-fila"
-              ><button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button
+              ><button v-if="puedeOperar" class="btn btn-pequeno" @click="abrirEdicion(registro)">
+                Editar</button
               ><RouterLink
                 v-if="viajeActivoDeChofer(registro.id)"
                 class="btn btn-pequeno"
@@ -695,7 +689,11 @@ watch(
                   params: { id: viajeActivoDeChofer(registro.id)?.id },
                 }"
                 >Ver viaje</RouterLink
-              ><button class="btn btn-pequeno peligro" @click="eliminar(registro)">
+              ><button
+                v-if="puedeOperar"
+                class="btn btn-pequeno peligro"
+                @click="eliminar(registro)"
+              >
                 Eliminar
               </button></span
             >
@@ -713,7 +711,8 @@ watch(
               registro.estatus ?? '—'
             }}</span>
             <span class="acciones-fila"
-              ><button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button
+              ><button v-if="puedeOperar" class="btn btn-pequeno" @click="abrirEdicion(registro)">
+                Editar</button
               ><RouterLink
                 v-if="viajeActivoDeVehiculo(registro.id)"
                 class="btn btn-pequeno"
@@ -722,7 +721,11 @@ watch(
                   params: { id: viajeActivoDeVehiculo(registro.id)?.id },
                 }"
                 >Ver viaje</RouterLink
-              ><button class="btn btn-pequeno peligro" @click="eliminar(registro)">
+              ><button
+                v-if="puedeOperar"
+                class="btn btn-pequeno peligro"
+                @click="eliminar(registro)"
+              >
                 Eliminar
               </button></span
             >
@@ -738,7 +741,9 @@ watch(
             ><span>{{ nombreCliente(registro.id_cliente) }}</span>
             <span>{{ registro.referencia || '—' }}</span><span>{{ registro.ciudad }}</span>
             <span class="acciones-fila">
-              <button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button>
+              <button v-if="puedeOperar" class="btn btn-pequeno" @click="abrirEdicion(registro)">
+                Editar
+              </button>
               <RouterLink
                 v-if="cantidadViajesRuta(registro.id)"
                 class="btn btn-pequeno"
@@ -746,7 +751,13 @@ watch(
               >
                 Ver viajes ({{ cantidadViajesRuta(registro.id) }})
               </RouterLink>
-              <button class="btn btn-pequeno peligro" @click="eliminar(registro)">Eliminar</button>
+              <button
+                v-if="puedeOperar"
+                class="btn btn-pequeno peligro"
+                @click="eliminar(registro)"
+              >
+                Eliminar
+              </button>
             </span>
           </div>
         </template>
@@ -754,15 +765,20 @@ watch(
           <div
             v-for="registro in rutasOrdenadas"
             :key="registro.id"
-            class="tabla-fila tabla-datos catalogo-cinco"
+            class="tabla-fila tabla-datos catalogo-cuatro"
           >
-            <span>{{ registro.nombre }}</span><span>{{ nombreUbicacion(registro.id_origen) }}</span>
+            <span>{{ nombreUbicacion(registro.id_origen) }}</span>
             <span>{{ nombreUbicacion(registro.id_destino) }}</span><span>{{
               registro.activo ? 'Sí' : 'No'
             }}</span>
             <span class="acciones-fila"
-              ><button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button
-              ><button class="btn btn-pequeno peligro" @click="eliminar(registro)">
+              ><button v-if="puedeOperar" class="btn btn-pequeno" @click="abrirEdicion(registro)">
+                Editar</button
+              ><button
+                v-if="puedeOperar"
+                class="btn btn-pequeno peligro"
+                @click="eliminar(registro)"
+              >
                 Eliminar
               </button></span
             >
