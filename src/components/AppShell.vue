@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useAuth } from '@/stores/auth'
 import type { Pantalla } from '@/router/pantallas'
@@ -12,6 +12,19 @@ const abierto = ref(false)
 const pantalla = computed(() => route.meta.pantalla as Pantalla | undefined)
 const titulo = computed(() => pantalla.value?.titulo ?? 'Inicio')
 const grupo = computed(() => pantalla.value?.grupo ?? 'General')
+const tema = ref<'oscuro' | 'claro'>(localStorage.getItem('tema') === 'claro' ? 'claro' : 'oscuro')
+
+function aplicarTema(): void {
+  document.documentElement.dataset.tema = tema.value
+  localStorage.setItem('tema', tema.value)
+}
+
+function alternarTema(): void {
+  tema.value = tema.value === 'oscuro' ? 'claro' : 'oscuro'
+  aplicarTema()
+}
+
+onMounted(aplicarTema)
 </script>
 
 <template>
@@ -37,6 +50,9 @@ const grupo = computed(() => pantalla.value?.grupo ?? 'General')
         </div>
         <div class="barra-derecha">
           <span class="etiqueta-version">I1 / Vista previa</span>
+          <button class="btn btn-tema" type="button" @click="alternarTema">
+            {{ tema === 'oscuro' ? 'Tema claro' : 'Tema oscuro' }}
+          </button>
           <span class="avatar">{{ usuario?.usuario?.charAt(0).toUpperCase() ?? '?' }}</span>
         </div>
       </header>

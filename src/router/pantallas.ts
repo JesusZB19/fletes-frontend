@@ -25,7 +25,7 @@ export const pantallas: Pantalla[] = [
     grupo: 'Operación',
     icono: 'viajes',
     tipo: 'lista',
-    columnas: ['Folio', 'Cliente', 'Ruta', 'Estado', 'Fecha solicitud', 'Acciones'],
+    columnas: ['Folio', 'Cliente', 'Origen', 'Destino', 'Estado', 'Fecha solicitud', 'Acciones'],
     notas: ['Sin filtros de búsqueda: pertenecen al Incremento 2.'],
   },
   {
@@ -36,6 +36,7 @@ export const pantallas: Pantalla[] = [
     grupo: 'Operación',
     icono: 'nuevo',
     tipo: 'formulario',
+    oculto: true,
     campos: [
       'Cliente solicitante',
       'Ruta',
@@ -58,6 +59,7 @@ export const pantallas: Pantalla[] = [
     grupo: 'Operación',
     icono: 'asignacion',
     tipo: 'formulario',
+    oculto: true,
     campos: ['Viaje', 'Chofer', 'Vehículo', 'Fecha de asignación'],
     notas: [
       'Chofer y vehículo se asignan siempre juntos, en la misma fila.',
@@ -72,6 +74,7 @@ export const pantallas: Pantalla[] = [
     grupo: 'Operación',
     icono: 'estado',
     tipo: 'formulario',
+    oculto: true,
     campos: ['Viaje', 'Estado actual', 'Nuevo estado', 'Fecha del cambio'],
     notas: ['Solicitado → Asignado → En tránsito → Entregado o Cancelado.'],
   },

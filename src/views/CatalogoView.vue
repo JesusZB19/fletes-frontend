@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { ApiError } from '@/api'
 import {
   actualizarChofer,
@@ -17,9 +17,13 @@ import {
   eliminarVehiculo,
   listarChoferes,
   listarClientes,
+  listarEstatusChofer,
+  listarEstatusVehiculo,
   listarRutas,
+  listarTiposVehiculo,
   listarUbicaciones,
   listarVehiculos,
+  listarViajes,
   type Chofer,
   type Cliente,
   type DatosChofer,
@@ -29,8 +33,10 @@ import {
   type Ruta,
   type Ubicacion,
   type Vehiculo,
+  type Viaje,
 } from '@/api'
 import type { Pantalla } from '@/router/pantallas'
+import { alternarOrden, indicadorOrden, ordenarPor, type Orden } from '@/utils/ordenamiento'
 
 type TipoCatalogo = 'choferes' | 'vehiculos' | 'ubicaciones' | 'rutas'
 type ValorFormulario = string | number | boolean | null
@@ -41,8 +47,12 @@ const pantalla = computed(() => route.meta.pantalla as Pantalla)
 const tipo = computed(() => pantalla.value.nombre as TipoCatalogo)
 
 const registros = ref<Array<Chofer | Vehiculo | Ubicacion | Ruta>>([])
+const viajes = ref<Viaje[]>([])
 const clientes = ref<Cliente[]>([])
 const ubicaciones = ref<Ubicacion[]>([])
+const estatusChoferes = ref<Array<{ id: number; nombre: string }>>([])
+const estatusVehiculos = ref<Array<{ id: number; nombre: string }>>([])
+const tiposVehiculo = ref<Array<{ id: number; nombre: string }>>([])
 const cargando = ref(false)
 const guardando = ref(false)
 const error = ref('')
@@ -50,6 +60,7 @@ const mensaje = ref('')
 const formularioVisible = ref(false)
 const registroEditando = ref<number | null>(null)
 const formulario = reactive<Formulario>({})
+const orden = ref<Orden>({ clave: '', direccion: 'asc' })
 
 const esChofer = computed(() => tipo.value === 'choferes')
 const esVehiculo = computed(() => tipo.value === 'vehiculos')
@@ -59,6 +70,51 @@ const choferes = computed(() => registros.value as Chofer[])
 const vehiculos = computed(() => registros.value as Vehiculo[])
 const ubicacionesCatalogo = computed(() => registros.value as Ubicacion[])
 const rutas = computed(() => registros.value as Ruta[])
+const choferesOrdenados = computed(() =>
+  ordenarPor(choferes.value, orden.value, (chofer, clave) => {
+    const valores: Record<string, unknown> = {
+      nombre: chofer.nombre,
+      licencia: chofer.licencia,
+      telefono: chofer.telefono,
+      estatus: chofer.estatus,
+    }
+    return valores[clave]
+  }),
+)
+const vehiculosOrdenados = computed(() =>
+  ordenarPor(vehiculos.value, orden.value, (vehiculo, clave) => {
+    const valores: Record<string, unknown> = {
+      placa: vehiculo.placa,
+      tipo: vehiculo.tipo,
+      capacidad: vehiculo.capacidad,
+      estatus: vehiculo.estatus,
+    }
+    return valores[clave]
+  }),
+)
+const ubicacionesOrdenadas = computed(() =>
+  ordenarPor(ubicacionesCatalogo.value, orden.value, (ubicacion, clave) => {
+    const valores: Record<string, unknown> = {
+      nombre: ubicacion.nombre,
+      direccion: ubicacion.direccion,
+      cliente: nombreCliente(ubicacion.id_cliente),
+      referencia: ubicacion.referencia,
+      ciudad: ubicacion.ciudad,
+    }
+    return valores[clave]
+  }),
+)
+const rutasOrdenadas = computed(() =>
+  ordenarPor(rutas.value, orden.value, (ruta, clave) => {
+    const valores: Record<string, unknown> = {
+      nombre: ruta.nombre,
+      origen: nombreUbicacion(ruta.id_origen),
+      destino: nombreUbicacion(ruta.id_destino),
+      activo: ruta.activo ? 'Sí' : 'No',
+    }
+    return valores[clave]
+  }),
+)
 const ubicacionesActivas = computed(() => ubicaciones.value.filter((ubicacion) => ubicacion.activo))
 const nombreSingular = computed(() => {
   const nombres: Record<TipoCatalogo, string> = {
@@ -72,10 +128,10 @@ const nombreSingular = computed(() => {
 
 function formularioVacio(): Formulario {
   if (esChofer.value) {
-    return { nombre: '', licencia: '', telefono: '', estatus: '' }
+    return { nombre: '', licencia: '', telefono: '', id_estatus_chofer: 0 }
   }
   if (esVehiculo.value) {
-    return { placa: '', tipo: '', capacidad: 0, estatus: '' }
+    return { placa: '', id_tipo_vehiculo: 0, capacidad: 0, id_estatus_vehiculo: 0 }
   }
   if (esUbicacion.value) {
     return {
@@ -102,9 +158,25 @@ async function cargar(): Promise<void> {
   error.value = ''
   try {
     if (esChofer.value) {
-      registros.value = await listarChoferes()
+      const [datos, viajesDisponibles, catalogoEstatus] = await Promise.all([
+        listarChoferes(),
+        listarViajes(),
+        listarEstatusChofer(),
+      ])
+      registros.value = datos
+      viajes.value = viajesDisponibles
+      estatusChoferes.value = catalogoEstatus
     } else if (esVehiculo.value) {
-      registros.value = await listarVehiculos()
+      const [datos, viajesDisponibles, catalogoEstatus, catalogoTipos] = await Promise.all([
+        listarVehiculos(),
+        listarViajes(),
+        listarEstatusVehiculo(),
+        listarTiposVehiculo(),
+      ])
+      registros.value = datos
+      viajes.value = viajesDisponibles
+      estatusVehiculos.value = catalogoEstatus
+      tiposVehiculo.value = catalogoTipos
     } else if (esUbicacion.value) {
       const [datos, clientesDisponibles] = await Promise.all([
         listarUbicaciones(),
@@ -113,12 +185,14 @@ async function cargar(): Promise<void> {
       registros.value = datos
       clientes.value = clientesDisponibles
     } else {
-      const [datos, ubicacionesDisponibles] = await Promise.all([
+      const [datos, ubicacionesDisponibles, viajesDisponibles] = await Promise.all([
         listarRutas(),
         listarUbicaciones(),
+        listarViajes(),
       ])
       registros.value = datos
       ubicaciones.value = ubicacionesDisponibles
+      viajes.value = viajesDisponibles
     }
   } catch (exception) {
     error.value = mensajeError(
@@ -153,16 +227,16 @@ function datosDeRegistro(registro: Chofer | Vehiculo | Ubicacion | Ruta): Formul
       nombre: chofer.nombre,
       licencia: chofer.licencia,
       telefono: chofer.telefono,
-      estatus: chofer.estatus,
+      id_estatus_chofer: chofer.id_estatus_chofer,
     }
   }
   if (esVehiculo.value) {
     const vehiculo = registro as Vehiculo
     return {
       placa: vehiculo.placa,
-      tipo: vehiculo.tipo,
+      id_tipo_vehiculo: vehiculo.id_tipo_vehiculo,
       capacidad: vehiculo.capacidad,
-      estatus: vehiculo.estatus,
+      id_estatus_vehiculo: vehiculo.id_estatus_vehiculo,
     }
   }
   if (esUbicacion.value) {
@@ -282,11 +356,48 @@ function nombreUbicacion(id: number): string {
   return ubicaciones.value.find((ubicacion) => ubicacion.id === id)?.nombre ?? `#${id}`
 }
 
+function viajeActivoDeChofer(idChofer: number): Viaje | undefined {
+  return viajes.value.find((viaje) => viaje.asignacion_vigente?.id_chofer === idChofer)
+}
+
+function viajeActivoDeVehiculo(idVehiculo: number): Viaje | undefined {
+  return viajes.value.find((viaje) => viaje.asignacion_vigente?.id_vehiculo === idVehiculo)
+}
+
+function tieneViajeActivoChofer(idChofer: number): boolean {
+  return Boolean(viajeActivoDeChofer(idChofer))
+}
+
+function tieneViajeActivoVehiculo(idVehiculo: number): boolean {
+  return Boolean(viajeActivoDeVehiculo(idVehiculo))
+}
+
+function claseEstatus(nombre: string | null): string {
+  const clases: Record<string, string> = {
+    Disponible: 'estado-disponible',
+    'En ruta': 'estado-transito',
+    Mantenimiento: 'estado-mantenimiento',
+    Descanso: 'estado-descanso',
+    Inactivo: 'estado-cancelado',
+    Incapacitado: 'estado-incapacitado',
+  }
+
+  return clases[nombre ?? ''] ?? 'estado-desconocido'
+}
+
 function mensajeError(exception: unknown, predeterminado: string): string {
   if (exception instanceof ApiError) {
     return exception.message
   }
   return exception instanceof Error ? exception.message : predeterminado
+}
+
+function cambiarOrden(clave: string): void {
+  orden.value = alternarOrden(orden.value, clave)
+}
+
+function cantidadViajesRuta(idRuta: number): number {
+  return viajes.value.filter((viaje) => viaje.id_ruta === idRuta).length
 }
 
 onMounted(cargar)
@@ -336,7 +447,23 @@ watch(
         </div>
         <div v-if="esChofer" class="campo">
           <label for="catalogo-estatus">Estatus *</label>
-          <input id="catalogo-estatus" v-model="formulario.estatus" required maxlength="30" />
+          <select
+            id="catalogo-estatus"
+            v-model.number="formulario.id_estatus_chofer"
+            required
+            :disabled="registroEditando !== null && tieneViajeActivoChofer(registroEditando)"
+          >
+            <option :value="0" disabled>Selecciona un estatus</option>
+            <option v-for="estatus in estatusChoferes" :key="estatus.id" :value="estatus.id">
+              {{ estatus.nombre }}
+            </option>
+          </select>
+          <small
+            v-if="registroEditando !== null && tieneViajeActivoChofer(registroEditando)"
+            class="texto-suave"
+          >
+            Reasigna primero el viaje activo para cambiar este estatus.
+          </small>
         </div>
 
         <div v-if="esVehiculo" class="campo">
@@ -345,7 +472,12 @@ watch(
         </div>
         <div v-if="esVehiculo" class="campo">
           <label for="vehiculo-tipo">Tipo *</label>
-          <input id="vehiculo-tipo" v-model="formulario.tipo" required maxlength="255" />
+          <select id="vehiculo-tipo" v-model.number="formulario.id_tipo_vehiculo" required>
+            <option :value="0" disabled>Selecciona un tipo</option>
+            <option v-for="tipo in tiposVehiculo" :key="tipo.id" :value="tipo.id">
+              {{ tipo.nombre }}
+            </option>
+          </select>
         </div>
         <div v-if="esVehiculo" class="campo">
           <label for="vehiculo-capacidad">Capacidad (toneladas) *</label>
@@ -360,7 +492,23 @@ watch(
         </div>
         <div v-if="esVehiculo" class="campo">
           <label for="vehiculo-estatus">Estatus *</label>
-          <input id="vehiculo-estatus" v-model="formulario.estatus" required maxlength="30" />
+          <select
+            id="vehiculo-estatus"
+            v-model.number="formulario.id_estatus_vehiculo"
+            required
+            :disabled="registroEditando !== null && tieneViajeActivoVehiculo(registroEditando)"
+          >
+            <option :value="0" disabled>Selecciona un estatus</option>
+            <option v-for="estatus in estatusVehiculos" :key="estatus.id" :value="estatus.id">
+              {{ estatus.nombre }}
+            </option>
+          </select>
+          <small
+            v-if="registroEditando !== null && tieneViajeActivoVehiculo(registroEditando)"
+            class="texto-suave"
+          >
+            Reasigna primero el viaje activo para cambiar este estatus.
+          </small>
         </div>
 
         <template v-if="esUbicacion">
@@ -460,20 +608,67 @@ watch(
     <div class="tarjeta vista-tarjeta catalogo-tabla">
       <div class="tabla">
         <div v-if="esChofer" class="tabla-fila tabla-cabecera catalogo-cinco">
-          <span>Nombre</span><span>Licencia</span><span>Teléfono</span><span>Estatus</span
-          ><span>Acciones</span>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('nombre')">
+            Nombre {{ indicadorOrden(orden, 'nombre') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('licencia')">
+            Licencia {{ indicadorOrden(orden, 'licencia') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('telefono')">
+            Teléfono {{ indicadorOrden(orden, 'telefono') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('estatus')">
+            Estatus {{ indicadorOrden(orden, 'estatus') }}
+          </button>
+          <span>Acciones</span>
         </div>
         <div v-else-if="esVehiculo" class="tabla-fila tabla-cabecera catalogo-cinco">
-          <span>Placa</span><span>Tipo</span><span>Capacidad</span><span>Estatus</span
-          ><span>Acciones</span>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('placa')">
+            Placa {{ indicadorOrden(orden, 'placa') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('tipo')">
+            Tipo {{ indicadorOrden(orden, 'tipo') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('capacidad')">
+            Capacidad {{ indicadorOrden(orden, 'capacidad') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('estatus')">
+            Estatus {{ indicadorOrden(orden, 'estatus') }}
+          </button>
+          <span>Acciones</span>
         </div>
         <div v-else-if="esUbicacion" class="tabla-fila tabla-cabecera catalogo-seis">
-          <span>Nombre</span><span>Dirección</span><span>Cliente</span><span>Referencia</span
-          ><span>Ciudad</span><span>Acciones</span>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('nombre')">
+            Nombre {{ indicadorOrden(orden, 'nombre') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('direccion')">
+            Dirección {{ indicadorOrden(orden, 'direccion') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('cliente')">
+            Cliente {{ indicadorOrden(orden, 'cliente') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('referencia')">
+            Referencia {{ indicadorOrden(orden, 'referencia') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('ciudad')">
+            Ciudad {{ indicadorOrden(orden, 'ciudad') }}
+          </button>
+          <span>Acciones</span>
         </div>
         <div v-else class="tabla-fila tabla-cabecera catalogo-cinco">
-          <span>Nombre</span><span>Origen</span><span>Destino</span><span>Activo</span
-          ><span>Acciones</span>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('nombre')">
+            Nombre {{ indicadorOrden(orden, 'nombre') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('origen')">
+            Origen {{ indicadorOrden(orden, 'origen') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('destino')">
+            Destino {{ indicadorOrden(orden, 'destino') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('activo')">
+            Activo {{ indicadorOrden(orden, 'activo') }}
+          </button>
+          <span>Acciones</span>
         </div>
 
         <div v-if="cargando" class="tabla-vacio">Cargando…</div>
@@ -481,14 +676,25 @@ watch(
 
         <template v-else-if="esChofer">
           <div
-            v-for="registro in choferes"
+            v-for="registro in choferesOrdenados"
             :key="registro.id"
             class="tabla-fila tabla-datos catalogo-cinco"
           >
             <span>{{ registro.nombre }}</span><span class="dato-mono">{{ registro.licencia }}</span>
-            <span>{{ registro.telefono }}</span><span>{{ registro.estatus }}</span>
+            <span>{{ registro.telefono }}</span><span
+              :class="['pill', claseEstatus(registro.estatus)]"
+              >{{ registro.estatus ?? '—' }}</span
+            >
             <span class="acciones-fila"
               ><button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button
+              ><RouterLink
+                v-if="viajeActivoDeChofer(registro.id)"
+                class="btn btn-pequeno"
+                :to="{
+                  name: 'viaje-detalle',
+                  params: { id: viajeActivoDeChofer(registro.id)?.id },
+                }"
+                >Ver viaje</RouterLink
               ><button class="btn btn-pequeno peligro" @click="eliminar(registro)">
                 Eliminar
               </button></span
@@ -497,14 +703,25 @@ watch(
         </template>
         <template v-else-if="esVehiculo">
           <div
-            v-for="registro in vehiculos"
+            v-for="registro in vehiculosOrdenados"
             :key="registro.id"
             class="tabla-fila tabla-datos catalogo-cinco"
           >
             <span class="dato-mono">{{ registro.placa }}</span><span>{{ registro.tipo }}</span>
-            <span>{{ registro.capacidad }} t</span><span>{{ registro.estatus }}</span>
+            <span>{{ registro.capacidad }} t</span
+            ><span :class="['pill', claseEstatus(registro.estatus)]">{{
+              registro.estatus ?? '—'
+            }}</span>
             <span class="acciones-fila"
               ><button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button
+              ><RouterLink
+                v-if="viajeActivoDeVehiculo(registro.id)"
+                class="btn btn-pequeno"
+                :to="{
+                  name: 'viaje-detalle',
+                  params: { id: viajeActivoDeVehiculo(registro.id)?.id },
+                }"
+                >Ver viaje</RouterLink
               ><button class="btn btn-pequeno peligro" @click="eliminar(registro)">
                 Eliminar
               </button></span
@@ -513,24 +730,29 @@ watch(
         </template>
         <template v-else-if="esUbicacion">
           <div
-            v-for="registro in ubicacionesCatalogo"
+            v-for="registro in ubicacionesOrdenadas"
             :key="registro.id"
             class="tabla-fila tabla-datos catalogo-seis"
           >
             <span>{{ registro.nombre }}</span><span>{{ registro.direccion }}</span
             ><span>{{ nombreCliente(registro.id_cliente) }}</span>
             <span>{{ registro.referencia || '—' }}</span><span>{{ registro.ciudad }}</span>
-            <span class="acciones-fila"
-              ><button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button
-              ><button class="btn btn-pequeno peligro" @click="eliminar(registro)">
-                Eliminar
-              </button></span
-            >
+            <span class="acciones-fila">
+              <button class="btn btn-pequeno" @click="abrirEdicion(registro)">Editar</button>
+              <RouterLink
+                v-if="cantidadViajesRuta(registro.id)"
+                class="btn btn-pequeno"
+                :to="{ name: 'viajes', query: { ruta: registro.id } }"
+              >
+                Ver viajes ({{ cantidadViajesRuta(registro.id) }})
+              </RouterLink>
+              <button class="btn btn-pequeno peligro" @click="eliminar(registro)">Eliminar</button>
+            </span>
           </div>
         </template>
         <template v-else>
           <div
-            v-for="registro in rutas"
+            v-for="registro in rutasOrdenadas"
             :key="registro.id"
             class="tabla-fila tabla-datos catalogo-cinco"
           >

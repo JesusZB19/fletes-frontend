@@ -86,6 +86,11 @@ a.btn {
   background: var(--superficie-hover);
 }
 
+.btn-tema {
+  min-height: 30px;
+  white-space: nowrap;
+}
+
 .btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -121,6 +126,99 @@ a.btn {
   padding: 0.25rem 0.5rem;
   font-family: var(--mono);
   font-size: 0.7rem;
+}
+
+.pill.estado-solicitado {
+  border-color: #64748b;
+  background: rgb(100 116 139 / 10%);
+  color: #a8b3c2;
+}
+
+.pill.estado-disponible {
+  border-color: #5f806f;
+  background: rgb(95 128 111 / 10%);
+  color: #abc7b6;
+}
+
+.pill.estado-asignado {
+  border-color: #65758b;
+  background: rgb(101 117 139 / 10%);
+  color: #b0bdca;
+}
+
+.pill.estado-mantenimiento {
+  border-color: #897b5b;
+  background: rgb(137 123 91 / 10%);
+  color: #cabb91;
+}
+
+.pill.estado-descanso {
+  border-color: #65758b;
+  background: rgb(101 117 139 / 10%);
+  color: #b0bdca;
+}
+
+.pill.estado-incapacitado {
+  border-color: #866b6b;
+  background: rgb(134 107 107 / 10%);
+  color: #c8aaaa;
+}
+
+.pill.estado-transito {
+  border-color: #5f7884;
+  background: rgb(95 120 132 / 10%);
+  color: #a6c0c8;
+}
+
+.pill.estado-entregado {
+  border-color: #5f806f;
+  background: rgb(95 128 111 / 10%);
+  color: #abc7b6;
+}
+
+.pill.estado-cancelado {
+  border-color: #866b6b;
+  background: rgb(134 107 107 / 10%);
+  color: #c8aaaa;
+}
+
+:root[data-tema='claro'] .pill.estado-solicitado,
+:root[data-tema='claro'] .pill.estado-asignado,
+:root[data-tema='claro'] .pill.estado-descanso {
+  border-color: #94a3b8;
+  background: #e2e8f0;
+  color: #334155;
+}
+
+:root[data-tema='claro'] .pill.estado-disponible,
+:root[data-tema='claro'] .pill.estado-entregado {
+  border-color: #86efac;
+  background: #dcfce7;
+  color: #166534;
+}
+
+:root[data-tema='claro'] .pill.estado-mantenimiento {
+  border-color: #fcd34d;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+:root[data-tema='claro'] .pill.estado-incapacitado,
+:root[data-tema='claro'] .pill.estado-cancelado {
+  border-color: #fca5a5;
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+:root[data-tema='claro'] .pill.estado-transito {
+  border-color: #7dd3fc;
+  background: #e0f2fe;
+  color: #075985;
+}
+
+.viajes-tabla .tabla-fila {
+  grid-template-columns: 0.7fr 1.4fr 1.3fr 1.3fr 0.9fr 1fr 1.1fr;
+  min-width: 1080px;
 }
 
 .avatar {
@@ -190,6 +288,18 @@ a.btn {
 .campo input:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.campo-autocompletado label {
+  color: var(--texto-tenue);
+}
+
+.campo-autocompletado input {
+  border-color: var(--borde-sutil);
+  background: var(--superficie);
+  color: var(--texto-suave);
+  cursor: default;
+  opacity: 0.7;
 }
 
 .campo select {
@@ -512,8 +622,31 @@ a.btn {
   text-transform: uppercase;
 }
 
+.tabla-orden {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.tabla-orden:hover {
+  color: var(--texto);
+}
+
 .tabla-fila:not(.tabla-cabecera) {
   font-variant-numeric: tabular-nums;
+}
+
+.tabla-fila:not(.tabla-cabecera):nth-child(even) {
+  background: var(--fila-alterna);
+}
+
+.tabla-fila:not(.tabla-cabecera):hover {
+  background: var(--superficie-hover);
 }
 
 .formulario {
@@ -610,7 +743,7 @@ a.btn {
 
 .btn.peligro:hover:not(:disabled) {
   border-color: var(--peligro);
-  background: rgb(228 135 135 / 8%);
+  background: color-mix(in srgb, var(--peligro) 12%, transparent);
 }
 
 .detalle-cabecera {
@@ -639,6 +772,31 @@ a.btn {
   font-size: 0.7rem;
   font-weight: 500;
   text-transform: uppercase;
+}
+
+.detalle-historial {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  border-top: 1px solid var(--borde);
+  padding-top: 16px;
+}
+
+.detalle-historial h2 {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.historial-tabla .tabla-fila {
+  grid-template-columns: 1.5fr 1fr 1fr 1fr;
+  min-width: 560px;
+}
+
+.estados-tabla .tabla-fila {
+  grid-template-columns: 100px 1fr 180px;
+  min-width: 500px;
 }
 
 .notas {

@@ -36,8 +36,11 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error)) {
-      const data = error.response?.data as { message?: string } | undefined
-      let mensaje = data?.message ?? error.message ?? 'Error de comunicación con la API'
+      const data = error.response?.data as
+        { message?: string; errors?: Record<string, string[]> } | undefined
+      const errores = data?.errors ? Object.values(data.errors).flat() : []
+      let mensaje =
+        errores[0] ?? data?.message ?? error.message ?? 'Error de comunicación con la API'
       if (error.response?.status === 429) {
         const reintentar = error.response.headers['retry-after']
         if (reintentar) {

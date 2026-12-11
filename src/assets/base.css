@@ -18,10 +18,33 @@
   --aqua-hover: #56c995;
   --aqua-sutil: rgb(66 184 131 / 12%);
   --peligro: #e48787;
+  --fila-alterna: rgb(255 255 255 / 2.5%);
   --radio: 5px;
   --mono:
     'JetBrains Mono', 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
     'Liberation Mono', monospace;
+}
+
+:root[data-tema='claro'] {
+  color-scheme: light;
+  --fondo: #f4f5f7;
+  --superficie: #ffffff;
+  --superficie-hover: #e9edf1;
+  --superficie-input: #ffffff;
+  --borde: #d8dde3;
+  --borde-sutil: rgb(15 23 42 / 10%);
+  --borde-fuerte: #aeb7c2;
+  --texto: #1d2630;
+  --texto-suave: #52606d;
+  --texto-tenue: #73808c;
+  --acento: #26313d;
+  --acento-hover: #101820;
+  --acento-texto: #ffffff;
+  --aqua: #16865b;
+  --aqua-hover: #0f6f4a;
+  --aqua-sutil: rgb(22 134 91 / 12%);
+  --peligro: #b54848;
+  --fila-alterna: #f8fafc;
 }
 
 *,

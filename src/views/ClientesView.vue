@@ -1,24 +1,42 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import { ApiError } from '@/api'
 import {
   actualizarCliente,
   crearCliente,
   eliminarCliente,
   listarClientes,
+  listarViajes,
   type Cliente,
   type DatosCliente,
+  type Viaje,
 } from '@/api'
+import { alternarOrden, indicadorOrden, ordenarPor, type Orden } from '@/utils/ordenamiento'
 
 const clientes = ref<Cliente[]>([])
+const viajes = ref<Viaje[]>([])
 const cargando = ref(false)
 const guardando = ref(false)
 const error = ref('')
 const mensaje = ref('')
 const formularioVisible = ref(false)
 const clienteEditando = ref<number | null>(null)
+const orden = ref<Orden>({ clave: '', direccion: 'asc' })
 
 const formulario = reactive<DatosCliente>(datosVacios())
+const clientesOrdenados = computed(() =>
+  ordenarPor(clientes.value, orden.value, (cliente, clave) => {
+    const valores: Record<string, unknown> = {
+      nombre: cliente.nombre,
+      rfc: cliente.rfc,
+      contacto: cliente.contacto,
+      telefono: cliente.telefono,
+      correo: cliente.correo,
+    }
+    return valores[clave]
+  }),
+)
 
 function datosVacios(): DatosCliente {
   return {
@@ -34,12 +52,16 @@ async function cargarClientes(): Promise<void> {
   cargando.value = true
   error.value = ''
   try {
-    clientes.value = await listarClientes()
+    ;[clientes.value, viajes.value] = await Promise.all([listarClientes(), listarViajes()])
   } catch (exception) {
     error.value = mensajeError(exception, 'No se pudieron cargar los clientes.')
   } finally {
     cargando.value = false
   }
+}
+
+function cantidadViajesCliente(idCliente: number): number {
+  return viajes.value.filter((viaje) => viaje.id_cliente === idCliente).length
 }
 
 function abrirNuevo(): void {
@@ -115,6 +137,28 @@ function mensajeError(exception: unknown, predeterminado: string): string {
   return exception instanceof Error ? exception.message : predeterminado
 }
 
+function cambiarOrden(clave: string): void {
+  orden.value = alternarOrden(orden.value, clave)
+}
+
+function personalizarValidacion(event: Event): void {
+  const campo = event.target as HTMLInputElement
+
+  if (campo.validity.valueMissing) {
+    campo.setCustomValidity('Este campo es obligatorio.')
+  } else if (campo.validity.typeMismatch) {
+    campo.setCustomValidity('Ingresa un correo electrónico válido.')
+  } else if (campo.validity.tooLong) {
+    campo.setCustomValidity('El valor ingresado es demasiado largo.')
+  } else {
+    campo.setCustomValidity('')
+  }
+}
+
+function limpiarValidacion(event: Event): void {
+  ;(event.target as HTMLInputElement).setCustomValidity('')
+}
+
 onMounted(cargarClientes)
 </script>
 
@@ -132,7 +176,13 @@ onMounted(cargarClientes)
     <p v-if="mensaje" class="mensaje-exito" role="status">{{ mensaje }}</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
-    <form v-if="formularioVisible" class="tarjeta formulario-cliente" @submit.prevent="guardar">
+    <form
+      v-if="formularioVisible"
+      class="tarjeta formulario-cliente"
+      @submit.prevent="guardar"
+      @invalid.capture="personalizarValidacion"
+      @input.capture="limpiarValidacion"
+    >
       <div class="formulario-cabecera">
         <h2>{{ clienteEditando === null ? 'Nuevo cliente' : 'Editar cliente' }}</h2>
         <button class="btn" type="button" @click="cerrarFormulario">Cancelar</button>
@@ -177,17 +227,32 @@ onMounted(cargarClientes)
     <div class="tarjeta vista-tarjeta clientes-tabla">
       <div class="tabla">
         <div class="tabla-fila tabla-cabecera">
-          <span>Nombre</span>
-          <span>RFC</span>
-          <span>Contacto</span>
-          <span>Teléfono</span>
-          <span>Correo</span>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('nombre')">
+            Nombre {{ indicadorOrden(orden, 'nombre') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('rfc')">
+            RFC {{ indicadorOrden(orden, 'rfc') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('contacto')">
+            Contacto {{ indicadorOrden(orden, 'contacto') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('telefono')">
+            Teléfono {{ indicadorOrden(orden, 'telefono') }}
+          </button>
+          <button class="tabla-orden" type="button" @click="cambiarOrden('correo')">
+            Correo {{ indicadorOrden(orden, 'correo') }}
+          </button>
           <span>Acciones</span>
         </div>
 
         <div v-if="cargando" class="tabla-vacio">Cargando…</div>
         <div v-else-if="clientes.length === 0" class="tabla-vacio">Sin clientes registrados.</div>
-        <div v-for="cliente in clientes" v-else :key="cliente.id" class="tabla-fila tabla-datos">
+        <div
+          v-for="cliente in clientesOrdenados"
+          v-else
+          :key="cliente.id"
+          class="tabla-fila tabla-datos"
+        >
           <span>{{ cliente.nombre }}</span>
           <span class="dato-mono">{{ cliente.rfc || '—' }}</span>
           <span>{{ cliente.contacto || '—' }}</span>
@@ -200,6 +265,13 @@ onMounted(cargarClientes)
             <button class="btn btn-pequeno peligro" type="button" @click="eliminar(cliente)">
               Eliminar
             </button>
+            <RouterLink
+              v-if="cantidadViajesCliente(cliente.id)"
+              class="btn btn-pequeno"
+              :to="{ name: 'viajes', query: { cliente: cliente.id } }"
+            >
+              Ver viajes ({{ cantidadViajesCliente(cliente.id) }})
+            </RouterLink>
           </span>
         </div>
       </div>

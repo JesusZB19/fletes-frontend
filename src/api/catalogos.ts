@@ -5,7 +5,8 @@ export interface Chofer {
   nombre: string
   licencia: string
   telefono: string
-  estatus: string
+  id_estatus_chofer: number
+  estatus: string | null
   created_at: string
   updated_at: string
 }
@@ -14,24 +15,26 @@ export interface DatosChofer {
   nombre: string
   licencia: string
   telefono: string
-  estatus: string
+  id_estatus_chofer: number
 }
 
 export interface Vehiculo {
   id: number
   placa: string
-  tipo: string
+  id_tipo_vehiculo: number
+  tipo: string | null
   capacidad: number
-  estatus: string
+  id_estatus_vehiculo: number
+  estatus: string | null
   created_at: string
   updated_at: string
 }
 
 export interface DatosVehiculo {
   placa: string
-  tipo: string
+  id_tipo_vehiculo: number
   capacidad: number
-  estatus: string
+  id_estatus_vehiculo: number
 }
 
 export interface Ubicacion {
@@ -71,6 +74,11 @@ export interface Ruta {
   activo: boolean
   created_at: string
   updated_at: string
+}
+
+export interface OpcionCatalogo {
+  id: number
+  nombre: string
 }
 
 export interface DatosRuta {
@@ -114,6 +122,12 @@ export const actualizarChofer = (id: number, datos: DatosChofer): Promise<Chofer
 export const eliminarChofer = (id: number): Promise<void> => eliminar('choferes', id)
 
 export const listarVehiculos = (): Promise<Vehiculo[]> => listar<Vehiculo>('vehiculos')
+export const listarEstatusChofer = (): Promise<OpcionCatalogo[]> =>
+  listar<OpcionCatalogo>('catalogos/estatus-chofer')
+export const listarEstatusVehiculo = (): Promise<OpcionCatalogo[]> =>
+  listar<OpcionCatalogo>('catalogos/estatus-vehiculo')
+export const listarTiposVehiculo = (): Promise<OpcionCatalogo[]> =>
+  listar<OpcionCatalogo>('catalogos/tipos-vehiculo')
 export const crearVehiculo = (datos: DatosVehiculo): Promise<Vehiculo> =>
   crear<Vehiculo>('vehiculos', datos)
 export const actualizarVehiculo = (id: number, datos: DatosVehiculo): Promise<Vehiculo> =>

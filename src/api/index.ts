@@ -20,7 +20,10 @@ export {
   eliminarUbicacion,
   eliminarVehiculo,
   listarChoferes,
+  listarEstatusChofer,
+  listarEstatusVehiculo,
   listarRutas,
+  listarTiposVehiculo,
   listarUbicaciones,
   listarVehiculos,
 } from './catalogos'
@@ -30,7 +33,18 @@ export type {
   DatosRuta,
   DatosUbicacion,
   DatosVehiculo,
+  OpcionCatalogo,
   Ruta,
   Ubicacion,
   Vehiculo,
 } from './catalogos'
+export {
+  asignarViaje,
+  cambiarEstadoViaje,
+  crearViaje,
+  listarEstadosViaje,
+  listarViajes,
+  obtenerViaje,
+  reasignarViaje,
+} from './viajes'
+export type { AsignacionViaje, DatosAsignacion, DatosViaje, EstadoViaje, Viaje } from './viajes'
