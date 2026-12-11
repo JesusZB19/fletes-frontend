@@ -94,6 +94,29 @@ La navegación se define en un solo lugar, `src/router/pantallas.ts`, que alimen
 
 Además existe `/viajes/:id` (detalle del viaje), accesible desde la vista de viajes pero oculto en el sidebar.
 
-**Estas pantallas son solo el esqueleto visual**: muestran tablas con filas de ejemplo, formularios con campos deshabilitados y botones inactivos. No hacen llamadas a la API, no validan datos y no guardan nada; cada vista indica «Esqueleto visual · sin funcionalidad». Únicamente el acceso, la recuperación de sesión y el cierre de sesión están operativos. Las notas de cada pantalla recogen las reglas del checklist que deberán implementarse (catálogos, `R1`–`R3`, ciclo de estados, resolución de origen/destino y asignación vigente).
+Las pantallas restantes son solo el esqueleto visual: muestran tablas con filas de ejemplo, formularios con campos deshabilitados y botones inactivos. Los catálogos de clientes, choferes, vehículos, ubicaciones y rutas ya consumen sus CRUD autenticados.
 
-Cada pantalla se genera con `src/views/SkeletonView.vue` a partir de los metadatos de `pantallas.ts` (`titulo`, `descripcion`, `columnas`, `campos`, `notas`), de modo que agregar o quitar una pantalla no requiere crear componentes nuevos.
+### Clientes
+
+`src/views/ClientesView.vue` implementa el listado, alta, edición y baja de clientes. La capa
+`src/api/clientes.ts` desempaqueta las respuestas Laravel (`{data: ...}`) y expone:
+
+- `listarClientes()`
+- `crearCliente(datos)`
+- `actualizarCliente(id, datos)`
+- `eliminarCliente(id)`
+
+La vista valida en el navegador el nombre obligatorio y los formatos básicos, muestra errores de
+la API, confirma la baja y recarga el listado después de cada operación.
+
+### Choferes, vehículos, ubicaciones y rutas
+
+`src/views/CatalogoView.vue` implementa el listado, alta, edición y baja de estos cuatro
+catálogos. `src/api/catalogos.ts` desempaqueta las respuestas Laravel y expone funciones tipadas
+para cada recurso. Las ubicaciones cargan el catálogo de clientes para seleccionar `id_cliente`;
+las rutas cargan ubicaciones para seleccionar origen y destino, sin texto libre, y el formulario
+valida que ambos campos sean obligatorios.
+
+Las demás pantallas se generan con `src/views/SkeletonView.vue` a partir de los metadatos de
+`pantallas.ts` (`titulo`, `descripcion`, `columnas`, `campos`, `notas`), de modo que agregar o
+quitar una pantalla no requiere crear componentes nuevos.

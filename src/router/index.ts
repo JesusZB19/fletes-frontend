@@ -3,6 +3,8 @@ import AppShell from '../components/AppShell.vue'
 import HomeView from '../views/HomeView.vue'
 import LoginView from '../views/LoginView.vue'
 import SkeletonView from '../views/SkeletonView.vue'
+import ClientesView from '../views/ClientesView.vue'
+import CatalogoView from '../views/CatalogoView.vue'
 import { pantallas } from './pantallas'
 import { useAuth } from '../stores/auth'
 
@@ -26,7 +28,12 @@ const router = createRouter({
         ...pantallas.map((pantalla) => ({
           path: pantalla.ruta,
           name: pantalla.nombre,
-          component: SkeletonView,
+          component:
+            pantalla.nombre === 'clientes'
+              ? ClientesView
+              : ['choferes', 'vehiculos', 'ubicaciones', 'rutas'].includes(pantalla.nombre)
+                ? CatalogoView
+                : SkeletonView,
           meta: { pantalla },
         })),
       ],

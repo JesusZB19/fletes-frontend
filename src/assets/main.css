@@ -192,9 +192,49 @@ a.btn {
   opacity: 0.55;
 }
 
+.campo select {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  outline: 0;
+  background: var(--superficie-input);
+  color: var(--texto);
+  padding: 8px 10px;
+}
+
+.campo select:focus {
+  border-color: var(--aqua);
+}
+
+.campo-ancho {
+  grid-column: 1 / -1;
+}
+
+.campo-checkbox {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 8px;
+  min-height: 36px;
+  color: var(--texto-suave);
+  font-size: 0.78rem;
+}
+
+.campo-checkbox input {
+  accent-color: var(--aqua);
+}
+
 .error {
   border-left: 2px solid var(--peligro);
   color: var(--peligro);
+  font-size: 0.8rem;
+  padding: 4px 8px;
+}
+
+.mensaje-exito {
+  border-left: 2px solid var(--aqua);
+  color: var(--aqua);
   font-size: 0.8rem;
   padding: 4px 8px;
 }
@@ -481,6 +521,96 @@ a.btn {
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 20px 16px;
   margin-bottom: 24px;
+}
+
+.formulario-cliente {
+  display: grid;
+  gap: 20px;
+  padding: 20px;
+}
+
+.formulario-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--borde);
+  padding-bottom: 16px;
+}
+
+.formulario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 20px 16px;
+}
+
+.formulario-acciones {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--borde);
+  padding-top: 16px;
+}
+
+.clientes-tabla {
+  padding: 20px;
+}
+
+.clientes-tabla .tabla-fila {
+  grid-template-columns: 1.4fr 0.8fr 1fr 0.9fr 1.3fr 1.2fr;
+  min-width: 900px;
+}
+
+.catalogo-tabla {
+  padding: 20px;
+}
+
+.catalogo-cinco {
+  grid-template-columns: 1.4fr 1.1fr 1fr 0.9fr 1.3fr;
+  min-width: 760px;
+}
+
+.catalogo-seis {
+  grid-template-columns: 1.2fr 1.5fr 1fr 1fr 0.9fr 1.3fr;
+  min-width: 980px;
+}
+
+.tabla-datos {
+  color: var(--texto);
+  font-size: 0.8rem;
+}
+
+.dato-mono {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabla-vacio {
+  border-bottom: 1px solid var(--borde-sutil);
+  color: var(--texto-suave);
+  padding: 24px 0;
+  text-align: center;
+}
+
+.acciones-fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.btn-pequeno {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 0.72rem;
+}
+
+.btn.peligro {
+  color: var(--peligro);
+}
+
+.btn.peligro:hover:not(:disabled) {
+  border-color: var(--peligro);
+  background: rgb(228 135 135 / 8%);
 }
 
 .detalle-cabecera {
