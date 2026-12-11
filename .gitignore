@@ -1,3 +1,17 @@
+# Dependencias
+node_modules
+
+# Salidas de compilación y cobertura
+dist
+dist-ssr
+coverage
+
+# Variables de entorno: .env.example se versiona; .env.local guarda la URL real del API
+.env
+.env.*
+*.local
+!.env.example
+
 # Logs
 logs
 *.log
@@ -7,38 +21,21 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-.DS_Store
-dist
-dist-ssr
-coverage
-*.local
-
-# Editor directories and files
+# Editores y sistema operativo
 .vscode/*
 !.vscode/extensions.json
 .idea
+.DS_Store
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
 
+# Cachés y artefactos de herramientas
 *.tsbuildinfo
-
 .eslintcache
-
-# Cypress
+__screenshots__/
 /cypress/videos/
 /cypress/screenshots/
-
-# Vitest
-__screenshots__/
-
-# Vite
 *.timestamp-*-*.mjs
-
-# Variables de entorno
-.env
-.env.*
-!.env.example
